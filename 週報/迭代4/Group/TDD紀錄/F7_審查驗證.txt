@@ -1,0 +1,68 @@
+迭代 4／F7 補充審查回歸驗證
+
+執行環境：Python 3.14.8、pytest 9.1.1、Coverage.py 7.16.2
+
+python -m coverage run --branch --include='*/ScheduleOptimizer.py' TestDriver.py -q
+python -m coverage report -m
+
+原版使用新增的 13 項補測，首次執行即全部通過。以下保留原始 TDD 階段和團體補丁的驗證結果。
+
+第十週原版 92c1b5c
+........................................................................ [ 29%]
+........................................................................ [ 59%]
+........................................................................ [ 89%]
+.........................                                                [100%]
+241 passed in 45.73s
+敘述覆蓋 80/90，分支覆蓋 29/40
+
+Red 30475bf
+........................................................................ [ 29%]
+........................................................................ [ 58%]
+.................................F...................................... [ 87%]
+...........................FF..                                          [100%]
+=================================== FAILURES ===================================
+____________ test_SearchRejectsNonFiniteWeights[positive-infinity] _____________
+TestDriver/test_f7.py:112: in test_SearchRejectsNonFiniteWeights
+    assert optimizer.SearchOptimalSchedules(PreferenceDatabase(), "S1", preferences) == (
+E   AssertionError: assert (True, 'OK', ...s': 0, ...}}]) == (False, 'INVALID_FIELD', [])
+E
+E     At index 0 diff: True != False
+E     Use -v to get more diff
+______________ test_OptimizeScheduleRejectsNonFiniteWeights[inf] _______________
+TestDriver/test_main.py:401: in test_OptimizeScheduleRejectsNonFiniteWeights
+    assert "[錯誤] 搜尋失敗：" in out
+E   AssertionError: assert '[錯誤] 搜尋失敗：' in '[載入] 讀取資料：<pytest 暫存目錄> 12. 查看個人課表\n 13. 依條件查詢個人課表\n 14. 查詢連續空堂\n 15. 加選課程／報名活動\n 16. 退選課程／取消報名\n 17. 篩選課程並檢查可行性\n 18. 最佳課表搜尋\n  0. 離開\n再見！'
+_____________ test_OptimizeScheduleRejectsNonFiniteWeights[1e999] ______________
+TestDriver/test_main.py:401: in test_OptimizeScheduleRejectsNonFiniteWeights
+    assert "[錯誤] 搜尋失敗：" in out
+E   AssertionError: assert '[錯誤] 搜尋失敗：' in '[載入] 讀取資料：<pytest 暫存目錄> 12. 查看個人課表\n 13. 依條件查詢個人課表\n 14. 查詢連續空堂\n 15. 加選課程／報名活動\n 16. 退選課程／取消報名\n 17. 篩選課程並檢查可行性\n 18. 最佳課表搜尋\n  0. 離開\n再見！'
+=========================== short test summary info ============================
+FAILED TestDriver/test_f7.py::test_SearchRejectsNonFiniteWeights[positive-infinity]
+FAILED TestDriver/test_main.py::test_OptimizeScheduleRejectsNonFiniteWeights[inf]
+FAILED TestDriver/test_main.py::test_OptimizeScheduleRejectsNonFiniteWeights[1e999]
+3 failed, 244 passed in 40.59s
+敘述覆蓋 80/90，分支覆蓋 29/40
+
+Green a17c3f3
+........................................................................ [ 29%]
+........................................................................ [ 58%]
+........................................................................ [ 87%]
+...............................                                          [100%]
+247 passed in 40.59s
+敘述覆蓋 80/90，分支覆蓋 29/40
+
+Refactor 05bec5d
+........................................................................ [ 29%]
+........................................................................ [ 58%]
+........................................................................ [ 87%]
+...............................                                          [100%]
+247 passed in 39.94s
+敘述覆蓋 81/91，分支覆蓋 29/40
+
+第十週版加修正與補測
+........................................................................ [ 27%]
+........................................................................ [ 55%]
+........................................................................ [ 83%]
+............................................                             [100%]
+260 passed in 20.76s
+敘述覆蓋 91/91，分支覆蓋 40/40

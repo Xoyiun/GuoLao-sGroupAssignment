@@ -104,6 +104,15 @@ def test_SearchRejectsInvalidPreferences(extra):
         False, INVALID_FIELD, [])
 
 
+@pytest.mark.parametrize("weight", [float("inf"), float("-inf"), float("nan")],
+                         ids=["positive-infinity", "negative-infinity", "nan"])
+def test_SearchRejectsNonFiniteWeights(weight):
+    preferences = OneOfTwo(weights={"early_periods": weight})
+
+    assert optimizer.SearchOptimalSchedules(PreferenceDatabase(), "S1", preferences) == (
+        False, INVALID_FIELD, [])
+
+
 def test_SearchTreatsEnrolledRequiredCourseAsSatisfied():
     """缺陷 D16：必修課學生已經選了，不能再被當成跟自己衝堂而找不到方案；已選的課不重複排入。"""
     ok, code, plans = optimizer.SearchOptimalSchedules(PreferenceDatabase(enrolled=["E"]), "S1", {
@@ -111,3 +120,61 @@ def test_SearchTreatsEnrolledRequiredCourseAsSatisfied():
     })
     assert (ok, code) == (True, OK)
     assert [plan["courses"] for plan in plans] == [["LATE"]]
+
+
+@pytest.mark.parametrize(("studentId", "preferences"), [
+    ("S1", None),
+    ("UNKNOWN", {}),
+    ("S1", {"required_courses": "REQ"}),
+    ("S1", {"candidate_courses": "A"}),
+    ("S1", {"min_credits": -1}),
+    ("S1", {"max_credits": -1}),
+    ("S1", {"required_courses": ["UNKNOWN"]}),
+], ids=[
+    "preferences-not-dict", "unknown-student", "required-not-list",
+    "candidates-not-list", "negative-minimum", "negative-maximum", "unknown-required",
+])
+def test_SearchRejectsInvalidSearchInputs(studentId, preferences):
+    assert optimizer.SearchOptimalSchedules(Database(), studentId, preferences) == (
+        False, INVALID_FIELD, [])
+
+
+@pytest.mark.parametrize("preferences", [
+    {"required_courses": ["REQ"], "max_credits": 2},
+    {"required_courses": ["REQ", "REQ"]},
+    {"required_courses": ["REQ"], "blocked_slots": [{"day": 1, "period": "1"}]},
+], ids=["over-credit-limit", "duplicate-required", "blocked-required"])
+def test_SearchRejectsInfeasibleRequiredCourses(preferences):
+    limits = {"min_credits": 0, "max_credits": 6, **preferences}
+
+    assert optimizer.SearchOptimalSchedules(Database(), "S1", limits) == (
+        False, NO_FEASIBLE_SCHEDULE, [])
+
+
+def test_SearchRejectsFullRequiredCourse():
+    database = Database()
+    database["courses"][0] = Course("REQ", [(1, "1")], capacity=1)
+    database["courses"][0]["enrolled_count"] = 1
+
+    assert optimizer.SearchOptimalSchedules(database, "S1", {
+        "min_credits": 3, "max_credits": 3, "required_courses": ["REQ"],
+    }) == (False, NO_FEASIBLE_SCHEDULE, [])
+
+
+def test_SearchRejectsRequiredCourseConflictingWithEnrollment():
+    database = Database()
+    database["students"][0]["enrolled_courses"] = ["CLASH"]
+
+    assert optimizer.SearchOptimalSchedules(database, "S1", {
+        "min_credits": 3, "max_credits": 3, "required_courses": ["REQ"],
+    }) == (False, NO_FEASIBLE_SCHEDULE, [])
+
+
+def test_SearchSkipsUnknownAndRequiredCandidateIds():
+    ok, code, plans = optimizer.SearchOptimalSchedules(Database(), "S1", {
+        "min_credits": 6, "max_credits": 6,
+        "required_courses": ["REQ"], "candidate_courses": ["UNKNOWN", "REQ", "A"],
+    })
+
+    assert (ok, code) == (True, OK)
+    assert [plan["courses"] for plan in plans] == [["REQ", "A"]]

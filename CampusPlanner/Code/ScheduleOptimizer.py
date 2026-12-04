@@ -8,6 +8,8 @@
 - 回傳值一律為狀態與錯誤代碼 (ok, code, ...)，不回傳介面顯示文字。
 """
 
+from math import inf
+
 from Constants import INVALID_FIELD, NO_FEASIBLE_SCHEDULE, OK, VALID_PERIODS
 import CourseDataManager as courseDataManager
 from TimeSlotUtils import GetWeekday, TimeSlotsOverlap
@@ -36,12 +38,12 @@ DEFAULT_WEIGHTS = {name: weight for name, (_, weight) in SCORE_TERMS.items()}
 
 
 def IsWeightValue(value):
-    """權重必須是 ≥ 0 的數字（bool 不算數字）。"""
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0
+    """權重必須是有限的非負數（bool 不算數字）。"""
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value < inf
 
 
 def ValidateWeights(weights):
-    """None 表示全用預設；否則必須是 {已知的權重名稱: ≥ 0 的數字}，只需填要調整的項目。"""
+    """None 表示全用預設；也可只提供要調整的已知權重，值須為有限的非負數。"""
     if weights is None:
         return True
     return isinstance(weights, dict) and all(

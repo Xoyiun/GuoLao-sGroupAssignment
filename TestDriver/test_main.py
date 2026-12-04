@@ -394,6 +394,14 @@ def test_OptimizeScheduleRejectsBadWeights(dataDir):
     assert "[錯誤] 搜尋失敗：" in out
 
 
+@pytest.mark.parametrize("weight", ["inf", "1e999", "nan"])
+def test_OptimizeScheduleRejectsNonFiniteWeights(dataDir, weight):
+    out = RunSession(dataDir, OptimizeInputs(weights=f"early_periods={weight}"))
+
+    assert "[錯誤] 搜尋失敗：" in out
+    assert "第 1 名：分數" not in out
+
+
 def test_OptimizeScheduleUnknownStudent(dataDir):
     out = RunSession(dataDir, ["18", "NOPE", "0"])
     assert "[錯誤] 搜尋失敗：找不到學生 NOPE。" in out
