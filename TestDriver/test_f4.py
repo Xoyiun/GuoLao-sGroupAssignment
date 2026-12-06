@@ -256,4 +256,7 @@ def test_QueryActivitiesFiltersByTypeDateAndSeats():
 
 def test_ExplainUnavailableReportsCapacityAndEquipment():
     reasons = venueManager.ExplainUnavailable(Database(), [{"day": 2, "period": "5"}], 100, ["computer"])
-    assert any(reason["reason"] == "INSUFFICIENT_CAPACITY" for reason in reasons)
+    assert reasons == [
+        {"reason": "INSUFFICIENT_CAPACITY", "required_capacity": 100, "candidates": []},
+        {"reason": "MISSING_EQUIPMENT", "equipment": ["computer"], "candidates": []},
+    ]

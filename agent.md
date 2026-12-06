@@ -91,6 +91,7 @@
 - 直接執行目前可用的完整 pytest：`uv run pytest`。
 - 常用測試 marker 包含 `normal`、`boundary`、`error`、`extra`、`persistence`、`acceptance`、`cli`、`f2`、`f3`、`f4`、`f5`、`f7`、`f8`、`f9`、`f10`。
 - 新增測試時若屬新的功能領域，應在 `TestDriver/conftest.py` 註冊 marker。
+- F10 的測試檔刻意命名為 `TestDriver/test_fA.py`，但 pytest marker 仍是 `f10`。此命名讓依檔名排序的測試輸出中 F10 排在 F9 後面，避免 `test_f10.py` 被排到 F2 前；除非同步調整測試結果排序，否則不要改回 `test_f10.py`。
 - 報告測試結果時提供指令、通過數、失敗數及失敗原因；不可只寫「測試已通過」。
 - Pylance 設定應維持 `typeCheckingMode: strict`；回報型別檢查時應區分既有診斷與本次新增診斷。
 

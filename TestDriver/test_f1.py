@@ -4,7 +4,7 @@
   normal      正常案例   10 個   python -m pytest -m normal -v
   boundary    邊界案例   11 個   python -m pytest -m boundary -v
   error       錯誤案例   10 個   python -m pytest -m error -v
-  extra       補充案例（參數化與較細的檢查，不計入上面 30 個）
+  extra       補充案例（參數化與較細的檢查，不計入上面 31 個）
   persistence 存檔與容錯載入（F6 相關，不計入上面 30 個）
   acceptance  F1 驗收條件（資料量）
 
