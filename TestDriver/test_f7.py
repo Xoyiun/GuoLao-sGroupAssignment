@@ -85,6 +85,8 @@ def test_searches_feasible_plans_includes_required_courses_and_explains_scores()
     assert plans[0]["score_details"]["campus_days"]["weighted_score"] == pytest.approx(
         plans[0]["score_details"]["campus_days"]["score"] / 4,
     )
+    scoreFields = {"value", "score", "weight", "weighted_score"}
+    assert all(set(detail) == scoreFields for detail in plans[0]["score_details"].values())
 
 
 def test_preference_weights_change_schedule_ranking() -> None:

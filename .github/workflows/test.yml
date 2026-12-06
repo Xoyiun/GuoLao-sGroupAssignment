@@ -34,12 +34,7 @@ jobs:
         if: always()
         run: |
           mkdir -p reports
-          report_status=0
-          for test_file in TestDriver/test_*.py; do
-            test_name="$(basename "$test_file" .py)"
-            uv run python TestDriver/make_report.py "$test_file" --from-xml test-results.xml --output "reports/report_${test_name}.html" || report_status=1
-          done
-          exit "$report_status"
+          uv run python TestDriver/make_report.py --from-xml test-results.xml --output reports/report_all.html
 
       - name: Write test summary
         if: always()
@@ -118,4 +113,4 @@ jobs:
           name: test-results
           path: |
             test-results.xml
-            reports/*.html
+            reports/report_all.html

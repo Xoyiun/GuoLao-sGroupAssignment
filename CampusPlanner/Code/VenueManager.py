@@ -291,7 +291,11 @@ def UpdateActivity(database: dict, activityId: str, changes: dict) -> tuple[bool
             updated[field] = copy.deepcopy(changes[field])
     updated["activity_id"] = activityId
 
-    if updated["capacity"] < updated.get("enrolled_count", 0):
+    capacity = updated.get("capacity")
+    if (
+        not courseDataManager.IsInteger(capacity)
+        or capacity < updated.get("enrolled_count", 0)
+    ):
         return False, INVALID_CAPACITY
 
     ok, code = AddActivity(

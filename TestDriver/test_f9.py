@@ -50,3 +50,6 @@ def test_unknown_location_and_no_path():
     assert campusPath.FindShortestPath(graph, "A", "B") == (
         False, NO_PATH_FOUND, {},
     )
+    assert campusPath.FindShortestPath(graph, "A", "B", "bfs") == (
+        False, NO_PATH_FOUND, {},
+    )

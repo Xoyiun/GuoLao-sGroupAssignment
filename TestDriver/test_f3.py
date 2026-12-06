@@ -111,3 +111,23 @@ def test_EnrolledActivityAppearsOnItsWeekday():
 
 def test_UnknownStudentReturnsNone():
     assert timetable.build_timetable(Database([], []), "NOPE") is None
+
+
+@pytest.mark.parametrize(
+    ("day", "period", "minLength"),
+    [(0, "1", 1), (8, "1", 1), (1, "d", 1), (1, "1", 0), (1, "1", True)],
+)
+def test_FreeSlotSearchRejectsInvalidInputs(weekTable, day, period, minLength):
+    """空堂查詢拒絕非法星期、節次、最短長度及 bool 假整數。"""
+    _, table = weekTable
+
+    with pytest.raises(ValueError):
+        timetable.find_free_slots(table, day, period, "3", minLength)
+
+
+@pytest.mark.parametrize("conditions", [{"day": 0}, {"day": 8}, {"period": "d"}])
+def test_TimetableQueryRejectsInvalidConditions(weekTable, conditions):
+    _, table = weekTable
+
+    with pytest.raises(ValueError):
+        timetable.query_timetable(table, **conditions)

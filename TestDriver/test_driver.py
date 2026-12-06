@@ -1,4 +1,13 @@
-import TestDriver as testDriver
+import importlib.util
+from pathlib import Path
+
+
+driverPath = Path(__file__).resolve().parents[1] / "TestDriver.py"
+driverSpec = importlib.util.spec_from_file_location("project_test_driver", driverPath)
+if driverSpec is None or driverSpec.loader is None:
+    raise ImportError(f"Unable to load pytest driver from {driverPath}")
+testDriver = importlib.util.module_from_spec(driverSpec)
+driverSpec.loader.exec_module(testDriver)
 
 
 def test_mainUsesQuietPytestDefaultWhenNoArgumentsAreProvided(monkeypatch):

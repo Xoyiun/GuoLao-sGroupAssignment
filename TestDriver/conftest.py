@@ -16,6 +16,7 @@ MARKERS = {
     "f8": "F8 搜尋演算法比較（test_f8.py）",
     "f9": "F9 校園路徑規劃（test_f9.py）",
     "f10": "F10 動態重新規劃（test_fA.py）",
+    "report": "測試報告產生器",
 }
 
 

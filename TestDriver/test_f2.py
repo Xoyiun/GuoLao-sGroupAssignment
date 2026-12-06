@@ -194,6 +194,20 @@ def test_EnrollWithConflictChangesNothing():
     assert database["courses"][1]["enrolled_count"] == 0
 
 
+def test_EnrollFullEventIsRejectedWithoutMutation():
+    """活動額滿時拒絕報名，且學生清單與活動人數維持原狀。"""
+    activity = Course(
+        "ACT", [(3, "5")], credits=0, capacity=1, enrolledCount=1, courseType="event",
+    )
+    database = Database([activity])
+
+    assert conflictChecker.EnrollCourse(database, "S1", "ACT") == (
+        False, COURSE_FULL, [{"type": COURSE_FULL, "course_id": "ACT"}],
+    )
+    assert database["students"][0]["enrolled_courses"] == []
+    assert database["courses"][0]["enrolled_count"] == 1
+
+
 def test_DropCourse():
     """退選 → 移出清單、人數減 1（不低於 0）；沒選過或不存在要回報錯誤。"""
     database = Database([Course("A", [(1, "1")], enrolledCount=0)], enrolled=["A"])

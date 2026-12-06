@@ -72,3 +72,15 @@ def test_required_and_candidate_duplicatesAreCountedOnce():
     assert (ok, code) == (True, OK)
     assert metrics["brute_force"]["nodes_searched"] == 4
     assert metrics["backtracking"]["nodes_searched"] == 7
+
+
+def test_equalNodeCountsChooseBruteForce():
+    """兩種演算法搜尋節點數相同時，依契約固定選 brute_force。"""
+    ok, code, metrics = searchCompare.CompareAlgorithms(
+        Database(), "S1", {"required_courses": [], "candidate_courses": []},
+    )
+
+    assert (ok, code) == (True, OK)
+    assert metrics["brute_force"]["nodes_searched"] == 1
+    assert metrics["backtracking"]["nodes_searched"] == 1
+    assert metrics["winner"] == "brute_force"

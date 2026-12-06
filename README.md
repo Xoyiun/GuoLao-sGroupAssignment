@@ -121,10 +121,14 @@ python TestDriver.py -m normal -v
 ```
 
 Push 或建立 Pull Request 時，GitHub Actions 會一次執行完整的 `TestDriver` 測試套件
-執行完成後會上傳完整回歸的 JUnit XML，以及各測試檔的 HTML 報告供下載。
+執行完成後會上傳完整回歸的 JUnit XML，以及涵蓋所有功能測試檔的單一 HTML 報告供下載。
+
+本機可執行 `python TestDriver/make_report.py` 產生 `report_all.html`；不帶測試檔時會執行整個
+`TestDriver/test_*.py` 套件。若只要產生單一測試檔報告，可指定檔名，例如
+`python TestDriver/make_report.py test_f2.py`。
 
 在 GitHub 倉庫頁面開啟 **Actions**，選擇執行結果後：
 
 - 頁面頂端的綠色勾號或紅色叉號代表整體測試成敗。
 - 執行頁面的 **Summary** 區塊會直接顯示總案例數、通過、失敗與略過數量。
-- 進入 **Artifacts** 可下載完整 XML 與各模組的 HTML 報告。
+- 進入 **Artifacts** 可下載完整 XML 與整合所有模組的 HTML 報告。
