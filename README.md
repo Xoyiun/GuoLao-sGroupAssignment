@@ -60,6 +60,7 @@ uv sync
 
 * **執行主程式**：
   ```bash
+  #目前還沒有想好實現，暫時沒用
   uv run main
   ```
 
@@ -80,4 +81,51 @@ uv sync
   ```
 
 ---
+
+### 5. CampusPlanner 資料檔
+
+動態資料依 ID 分檔保存：課程位於 `CampusPlanner/UserData/Courses/{course_id}.json`，學生位於 `CampusPlanner/UserData/Students/{student_id}.json`。測試驅動與測試輸入已遷移至根目錄的 `TestDriver.py`、`TestDriver/` 與 `TestDriver/TestInput`。教室與校園圖仍分別保存在 `Classroom.json` 和 `CampusGraph.json`。
+
+活動資料會依 `CampusPlanner/Reference/Formate/Course.json` 的 `event` 格式轉為課程，使用活動 ID 作為 `course_id`、學分為 0、教師預設為 `NPC`。活動時段的日期使用 Unix 時間戳；目前測試資料的日期為 2026-09-27、2026-10-06、2026-10-18，時間皆為台北時區 00:00。
+
+只支援 ID 分檔格式：舊的整份 JSON 種子檔（`04_data_format.json`）與 `db.json` 已不再讀取。程式直接讀寫 `CampusPlanner/UserData`；某個資料檔損毀時會略過該檔並備份成 `{檔名}.corrupt.bak`，其他資料照常載入。
+
+---
 ⚠️ **注意**：`.venv/` 資料夾已加入 `.gitignore`，**請勿將 `.venv` 推送到 Git**。
+
+#### CI 快速匯入空白 UserData
+
+`Main.py` 提供隱藏的 `import` 指令，不會出現在互動選單中。來源資料夾必須包含
+`Classroom.json`、`CampusGraph.json`、`Courses/`、`Students/`：
+
+```powershell
+python CampusPlanner/Code/Main.py import <來源資料夾> [目標UserData資料夾]
+```
+
+未指定目標資料夾時，預設匯入至 `CampusPlanner/UserData`。預設會先驗證所有
+JSON 檔案，再覆寫整個目標資料夾。若只要覆寫單一資料區塊，可使用：
+
+```powershell
+python CampusPlanner/Code/Main.py import --only classroom <來源資料夾> [目標UserData資料夾]
+```
+
+`--only` 支援 `classroom`、`campusgraph`、`courses`、`students`，也可用逗號指定多個區塊。
+
+#### 執行測試
+
+測試驅動位於專案根目錄，可直接執行完整測試或傳入 pytest 參數：
+
+```powershell
+python TestDriver.py
+python TestDriver.py -m normal -v
+```
+
+Push 或建立 Pull Request 時，GitHub Actions 會自動執行完整的 `TestDriver`
+測試套件（Python 3.14）。執行完成後會上傳 `test-results.xml`，以及
+F1–F4 與 CLI 各模組的 HTML 測試報告供下載。
+
+在 GitHub 倉庫頁面開啟 **Actions**，選擇執行結果後：
+
+- 頁面頂端的綠色勾號或紅色叉號代表整體測試成敗。
+- 執行頁面的 **Summary** 區塊會直接顯示總案例數、通過、失敗與略過數量。
+- 進入 **Artifacts** 可下載完整 XML 與各模組的 HTML 報告。
