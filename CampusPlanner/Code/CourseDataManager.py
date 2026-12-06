@@ -12,6 +12,7 @@
 """
 
 import copy
+from typing import Any
 
 # 錯誤代碼與全系統共用常數統一由 constants.py 管理並匯入
 from Constants import (
@@ -57,7 +58,7 @@ def IsNonemptyString(value):
     return isinstance(value, str) and value.strip() != ""
 
 
-def FindCourse(database, courseId):
+def FindCourse(database: dict[str, Any], courseId: str) -> dict[str, Any] | None:
     """依課程代號（例如 CS101）查找課程，回傳包含課名、教師、學分等完整資料。
 
     通用查找工具，不限 F1：F2 選課檢查、F3 課表、F5 課程篩選都要用代號找課程。
@@ -65,7 +66,7 @@ def FindCourse(database, courseId):
     return next((course for course in database["courses"] if course["course_id"] == courseId), None)
 
 
-def FindStudent(database, studentId):
+def FindStudent(database: dict[str, Any], studentId: str) -> dict[str, Any] | None:
     """用學號找學生，找不到回傳 None。
 
     通用查找工具，不限 F1：F2 選課檢查、F3 個人課表都要先找到學生。
@@ -122,7 +123,7 @@ def RoomConflictCode(database, course, excludeCourseId=None):
     return code
 
 
-def RemainingSeats(course):
+def RemainingSeats(course: dict[str, Any]) -> int:
     """剩餘名額 = 人數上限 − 目前人數 (enrolled_count)。
 
     資料管理功能用於剩餘名額查詢；衝突檢查與課程篩選也會共用。

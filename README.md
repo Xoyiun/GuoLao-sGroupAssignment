@@ -120,9 +120,8 @@ python TestDriver.py
 python TestDriver.py -m normal -v
 ```
 
-Push 或建立 Pull Request 時，GitHub Actions 會自動執行完整的 `TestDriver`
-測試套件（Python 3.14）。執行完成後會上傳 `test-results.xml`，以及
-F1–F4 與 CLI 各模組的 HTML 測試報告供下載。
+Push 或建立 Pull Request 時，GitHub Actions 會一次執行完整的 `TestDriver` 測試套件
+執行完成後會上傳完整回歸的 JUnit XML，以及各測試檔的 HTML 報告供下載。
 
 在 GitHub 倉庫頁面開啟 **Actions**，選擇執行結果後：
 

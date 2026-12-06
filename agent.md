@@ -52,7 +52,7 @@
 - `ScheduleOptimizer.py`：F7 最佳課表搜尋與評分。
 - `SearchCompare.py`：F8窮舉與回溯演算法效能比較。
 - `CampusPath.py`：F9 校園圖、BFS/Dijkstra 最短路徑。
-- `ScheduleReplanner.py`：F10 取消、調課、衝堂與地點異動的最小重排。
+- `ScheduleReplanner.py`：FA 取消、調課、衝堂與地點異動的最小重排。
 - `Main.py`：CLI、參數解析、選單與錯誤訊息呈現；不得實作跨模組業務規則。
 - `Constants.py`：共用常數、欄位定義、檔名與錯誤代碼。
 - `TimeSlotUtils.py`：星期、日期、時間戳與時段工具。

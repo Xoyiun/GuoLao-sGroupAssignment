@@ -345,6 +345,8 @@ def Main():
             os.remove(tmpXml)
 
     tests = ParseTests(testFile)
+    testNames = {test["name"] for test in tests}
+    byFunc = {name: cases for name, cases in byFunc.items() if name in testNames}
     page = BuildHtml(title, tests, byFunc, meta, testFile)
     with open(output, "w", encoding="utf-8") as f:
         f.write(page)

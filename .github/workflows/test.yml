@@ -23,20 +23,23 @@ jobs:
           enable-cache: true
 
       - name: Install dependencies
+        id: install-dependencies
         run: uv sync --locked
 
       - name: Run TestDriver
+        if: ${{ always() && steps.install-dependencies.outcome == 'success' }}
         run: uv run python TestDriver.py --junitxml=test-results.xml
 
       - name: Generate HTML reports
         if: always()
         run: |
           mkdir -p reports
+          report_status=0
           for test_file in TestDriver/test_*.py; do
             test_name="$(basename "$test_file" .py)"
-            uv run python -m pytest "$test_file" --junitxml="reports/${test_name}.xml" -q
-            uv run python TestDriver/make_report.py "$test_file" --from-xml "reports/${test_name}.xml" --output "reports/report_${test_name}.html"
+            uv run python TestDriver/make_report.py "$test_file" --from-xml test-results.xml --output "reports/report_${test_name}.html" || report_status=1
           done
+          exit "$report_status"
 
       - name: Write test summary
         if: always()
@@ -44,7 +47,6 @@ jobs:
           RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           python - <<'PY'
-          import glob
           import os
           import xml.etree.ElementTree as ET
 
@@ -66,7 +68,7 @@ jobs:
           if os.path.exists(full_xml):
               tests, failures, skipped = counts(full_xml)
               passed = tests - failures - skipped
-              status = "✅ 通過" if failures == 0 else "❌ 失敗"
+              status = "✅ 通過" if tests > 0 and failures == 0 else "❌ 失敗"
               lines.extend([
                   f"- **狀態：{status}**",
                   f"- 測試案例：{tests}",
@@ -78,11 +80,21 @@ jobs:
                   "|---|---:|---:|---:|---:|",
               ])
 
-              for xml_path in sorted(glob.glob("reports/test_*.xml")):
-                  module = os.path.basename(xml_path).removesuffix(".xml")
-                  module_tests, module_failures, module_skipped = counts(xml_path)
+              module_cases = {}
+              for case in ET.parse(full_xml).getroot().iter("testcase"):
+                  module = case.get("classname", "").rsplit(".", 1)[-1]
+                  module_cases.setdefault(module, []).append(case)
+
+              for module, cases in sorted(module_cases.items()):
+                  module_tests = len(cases)
+                  module_failures = sum(
+                      1
+                      for case in cases
+                      if case.find("failure") is not None or case.find("error") is not None
+                  )
+                  module_skipped = sum(1 for case in cases if case.find("skipped") is not None)
                   module_passed = module_tests - module_failures - module_skipped
-                  module_status = "✅" if module_failures == 0 else "❌"
+                  module_status = "✅" if module_tests > 0 and module_failures == 0 else "❌"
                   lines.append(
                       f"| {module_status} {module} | {module_tests} | "
                       f"{module_passed} | {module_failures} | {module_skipped} |"
@@ -107,4 +119,3 @@ jobs:
           path: |
             test-results.xml
             reports/*.html
-            reports/*.xml
