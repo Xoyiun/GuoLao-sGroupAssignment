@@ -36,10 +36,20 @@ jobs:
           mkdir -p reports
           uv run python TestDriver/make_report.py --from-xml test-results.xml --output reports/report_all.html
 
+      - name: Upload test results
+        if: always()
+        id: upload-test-results
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: |
+            test-results.xml
+            reports/report_all.html
+
       - name: Write test summary
         if: always()
         env:
-          RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ARTIFACT_URL: ${{ steps.upload-test-results.outputs.artifact-url }}
         run: |
           python - <<'PY'
           import os
@@ -97,20 +107,13 @@ jobs:
           else:
               lines.append("- **狀態：❌ 測試未產生結果**")
 
-          lines.extend([
-              "",
-              f"[下載完整 XML 與 HTML 報告]({os.environ['RUN_URL']})",
-          ])
+          lines.append("")
+          artifact_url = os.environ.get("ARTIFACT_URL", "")
+          if artifact_url:
+              lines.append(f"[下載完整 XML 與 HTML 報告]({artifact_url})")
+          else:
+              lines.append("- 完整 XML 與 HTML 報告 Artifact 尚未建立")
 
           with open(summary, "a", encoding="utf-8") as handle:
               handle.write("\n".join(lines) + "\n")
           PY
-
-      - name: Upload test results
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: test-results
-          path: |
-            test-results.xml
-            reports/report_all.html
