@@ -111,3 +111,55 @@ def test_SearchTreatsEnrolledRequiredCourseAsSatisfied():
     })
     assert (ok, code) == (True, OK)
     assert [plan["courses"] for plan in plans] == [["LATE"]]
+
+
+# ======================================================================
+# F7-R01～R09 驗收測試（迭代 4 依需求逐條補齊；實作已完成，非 TDD 紀錄）
+# ======================================================================
+import copy
+
+
+def ThreeFreeCourses():
+    """X、Y、Z 各 3 學分，分別在星期一、二、三第 5 節，彼此不衝堂。"""
+    database = Database()
+    database["courses"] = [Course("X", [(1, "5")]), Course("Y", [(2, "5")]), Course("Z", [(3, "5")])]
+    return database
+
+
+def test_EveryPlanContainsAllRequiredCourses():
+    """F7-R01：每一份方案都包含全部必修課。"""
+    _, _, plans = optimizer.SearchOptimalSchedules(ThreeFreeCourses(), "S1", {
+        "required_courses": ["X"], "candidate_courses": ["Y", "Z"], "min_credits": 3, "max_credits": 9})
+    assert plans and all("X" in plan["courses"] for plan in plans)
+
+
+def test_BlockedSlotsAndFullCoursesAreExcluded():
+    """F7-R02、R04：落在禁止時段或已額滿的候選課不會出現在任何方案。"""
+    database = ThreeFreeCourses()
+    database["courses"][2]["enrolled_count"] = database["courses"][2]["capacity"]  # Z 額滿
+    _, _, plans = optimizer.SearchOptimalSchedules(database, "S1", {
+        "candidate_courses": ["X", "Y", "Z"], "min_credits": 3, "max_credits": 9,
+        "blocked_slots": [{"day": 2, "period": "5"}]})  # Y 在禁止時段
+    assert [plan["courses"] for plan in plans] == [["X"]]
+
+
+def test_SearchReturnsEveryCombinationOnce():
+    """F7-R05：三門互不衝堂、學分 3–6 → 恰好 6 種組合（單門 3 種＋兩門 3 種），沒有重複。"""
+    _, _, plans = optimizer.SearchOptimalSchedules(ThreeFreeCourses(), "S1", {
+        "candidate_courses": ["X", "Y", "Z"], "min_credits": 3, "max_credits": 6})
+    combinations = sorted(tuple(sorted(plan["courses"])) for plan in plans)
+    assert combinations == [("X",), ("X", "Y"), ("X", "Z"), ("Y",), ("Y", "Z"), ("Z",)]
+
+
+def test_ContradictoryCreditLimitsGiveNoPlan():
+    """F7-R08：最低學分大於最高學分 → NO_FEASIBLE_SCHEDULE。"""
+    assert optimizer.SearchOptimalSchedules(ThreeFreeCourses(), "S1", {
+        "candidate_courses": ["X", "Y"], "min_credits": 12, "max_credits": 6}) == (False, NO_FEASIBLE_SCHEDULE, [])
+
+
+def test_SearchDoesNotModifyData():
+    """F7-R09：搜尋前後課程人數、學生已選課程完全不變。"""
+    database = PreferenceDatabase(enrolled=["E"])
+    before = copy.deepcopy(database)
+    optimizer.SearchOptimalSchedules(database, "S1", OneOfTwo(preferred_courses=["EARLY"]))
+    assert database == before
