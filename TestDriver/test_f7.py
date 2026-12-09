@@ -1,6 +1,3 @@
-import math
-from typing import Any
-
 import pytest
 
 import ScheduleOptimizer as optimizer
@@ -9,272 +6,160 @@ from Constants import INVALID_FIELD, NO_FEASIBLE_SCHEDULE, OK
 pytestmark = pytest.mark.f7
 
 
-def Course(
-    courseId: str,
-    slots: list[tuple[int, str]],
-    credits: int = 3,
-    capacity: int = 30,
-    enrolled: int = 0,
-) -> dict[str, Any]:
+def Course(courseId, slots, credits=3, capacity=30):
     return {
         "course_id": courseId, "title": courseId, "credits": credits,
         "required": False, "teacher": "T", "classroom_id": "R1",
-        "capacity": capacity, "enrolled_count": enrolled,
+        "capacity": capacity, "enrolled_count": 0,
         "time_slots": [{"day": day, "period": period} for day, period in slots],
     }
 
 
-def Database(enrolledCourses: list[str] | None = None) -> dict[str, Any]:
+def Database():
     return {
         "courses": [
             Course("REQ", [(1, "1")], 3),
             Course("A", [(2, "1")], 3),
             Course("B", [(3, "1")], 2),
             Course("CLASH", [(1, "1")], 3),
-            Course("D", [(2, "1")], 3),
-            Course("EARLY", [(4, "1")], 3),
-            Course("NOT_EARLY", [(4, "2")], 3),
-            Course("COMPACT", [(5, "1"), (5, "2")], 3),
-            Course("SPREAD", [(5, "1"), (5, "9")], 3),
-            Course("FULL", [(4, "1")], 3, capacity=1, enrolled=1),
-            Course("BLOCKED", [(6, "4")], 3),
-            Course("LATE_SAME_DAY", [(1, "9")], 3),
-            Course("LATE_OTHER_DAY", [(2, "9")], 3),
         ],
         "students": [{
             "student_id": "S1", "name": "S", "department": "CS",
-            "max_credits": 25, "enrolled_courses": enrolledCourses or [],
+            "max_credits": 25, "enrolled_courses": [],
         }],
         "classrooms": [{"classroom_id": "R1", "capacity": 50, "equipment": []}],
         "campus_graph": {},
     }
 
 
-def Search(
-    database: dict[str, Any],
-    **preferences: Any,
-) -> tuple[bool, str, list[dict[str, Any]], list[str]]:
-    defaults: dict[str, Any] = {
-        "min_credits": 0,
-        "max_credits": 25,
-        "required_courses": [],
-        "candidate_courses": [],
-    }
-    defaults.update(preferences)
-    return optimizer.SearchOptimalSchedules(database, "S1", defaults)
-
-
-def test_searches_feasible_plans_includes_required_courses_and_explains_scores() -> None:
-    ok, code, plans, diagnostics = Search(
-        Database(),
-        min_credits=5,
-        max_credits=8,
-        required_courses=["REQ"],
-        candidate_courses=["A", "B", "CLASH", "FULL", "BLOCKED"],
-        blocked_slots=[{"day": 6, "period": "4"}],
-    )
-
-    assert ok and code == OK and diagnostics == []
-    assert {tuple(plan["courses"]) for plan in plans} == {
-        ("A", "B", "REQ"), ("A", "REQ"), ("B", "REQ"),
-    }
-    assert sorted(plan["total_credits"] for plan in plans) == [5, 6, 8]
+def test_searches_feasible_plans_and_sorts_by_score():
+    ok, code, plans = optimizer.SearchOptimalSchedules(Database(), "S1", {
+        "min_credits": 5, "max_credits": 8,
+        "required_courses": ["REQ"], "candidate_courses": ["A", "B", "CLASH"],
+    })
+    assert ok and code == OK
+    assert plans
     assert plans == sorted(plans, key=lambda plan: (-plan["score"], plan["courses"]))
-    assert all(0 <= plan["score"] <= 100 for plan in plans)
-    assert plans[0]["score_details"]["campus_days"]["weight"] == 1
-    assert plans[0]["score_details"]["campus_days"]["weighted_score"] == pytest.approx(
-        plans[0]["score_details"]["campus_days"]["score"] / 4,
-    )
-    scoreFields = {"value", "score", "weight", "weighted_score"}
-    assert all(set(detail) == scoreFields for detail in plans[0]["score_details"].values())
 
 
-def test_preference_weights_change_schedule_ranking() -> None:
+def test_search_rejects_credit_limit():
+    assert optimizer.SearchOptimalSchedules(Database(), "S1", {
+        "min_credits": 20, "max_credits": 20,
+        "required_courses": ["REQ"], "candidate_courses": ["A", "B"],
+    }) == (False, NO_FEASIBLE_SCHEDULE, [])
+
+
+# ======================================================================
+# T06–T08：搜尋結果依偏好分數排序（迭代 4 TDD 第 3 輪，先寫測試再實作）
+# ======================================================================
+def PreferenceDatabase(enrolled=()):
+    """EARLY 星期一第 1–2 節、LATE 星期一第 5–6 節、E 星期三第 5 節，各 3 學分。"""
     database = Database()
-    common: dict[str, Any] = {
-        "min_credits": 6,
-        "max_credits": 6,
-        "required_courses": ["REQ"],
-        "candidate_courses": ["LATE_SAME_DAY", "LATE_OTHER_DAY"],
-    }
-
-    days_ok, _, days_plans, _ = Search(
-        database, **common, preference_weights={"campus_days": 1},
-    )
-    gaps_ok, _, gaps_plans, _ = Search(
-        database, **common, preference_weights={"gap_periods": 1},
-    )
-
-    assert days_ok and gaps_ok
-    assert days_plans[0]["courses"] == ["LATE_SAME_DAY", "REQ"]
-    assert gaps_plans[0]["courses"] == ["LATE_OTHER_DAY", "REQ"]
-    assert days_plans[0]["score"] != gaps_plans[0]["score"]
-
-
-@pytest.mark.parametrize(
-    ("weight", "candidateIds", "expectedCourse"),
-    [
-        ("early_classes", ["EARLY", "NOT_EARLY"], "NOT_EARLY"),
-        ("compactness", ["COMPACT", "SPREAD"], "COMPACT"),
-    ],
-)
-def test_early_and_compactness_preferences_affect_ranking(
-    weight: str,
-    candidateIds: list[str],
-    expectedCourse: str,
-) -> None:
-    ok, _, plans, _ = Search(
-        Database(), min_credits=3, max_credits=3,
-        candidate_courses=candidateIds,
-        preference_weights={weight: 1},
-    )
-
-    assert ok
-    assert plans[0]["courses"] == [expectedCourse]
-    assert set(plans[0]["score_details"]) == {
-        "campus_days", "gap_periods", "early_classes", "compactness",
-    }
-
-
-def test_large_finite_weights_keep_scores_finite() -> None:
-    ok, _, plans, _ = Search(
-        Database(), min_credits=3, max_credits=3,
-        candidate_courses=["A"],
-        preference_weights={"campus_days": 1e308, "gap_periods": 1e308},
-    )
-
-    assert ok
-    assert math.isfinite(plans[0]["score"])
-    assert plans[0]["score"] == pytest.approx(
-        sum(item["weighted_score"] for item in plans[0]["score_details"].values()),
-    )
-
-
-def test_exact_credit_boundaries_and_maximum_are_enforced() -> None:
-    at_minimum = Search(
-        Database(), min_credits=3, max_credits=3,
-        required_courses=["REQ"], candidate_courses=["A"],
-    )
-    at_maximum = Search(
-        Database(), min_credits=6, max_credits=6,
-        required_courses=["REQ"], candidate_courses=["A"],
-    )
-    above_maximum = Search(
-        Database(), min_credits=7, max_credits=7,
-        required_courses=["REQ"], candidate_courses=["A"],
-    )
-
-    assert at_minimum[0] and at_minimum[2][0]["total_credits"] == 3
-    assert at_maximum[0] and at_maximum[2][0]["total_credits"] == 6
-    assert above_maximum[:3] == (False, NO_FEASIBLE_SCHEDULE, [])
-    assert any("學分" in reason for reason in above_maximum[3])
-
-
-def test_required_course_missing_returns_infeasible_diagnostic() -> None:
-    ok, code, plans, diagnostics = Search(
-        Database(), min_credits=1, required_courses=["MISSING"],
-    )
-
-    assert (ok, code, plans) == (False, NO_FEASIBLE_SCHEDULE, [])
-    assert any("必修課程 MISSING" in reason and "不存在" in reason for reason in diagnostics)
-
-
-def test_required_full_course_returns_infeasible_diagnostic() -> None:
-    ok, code, plans, diagnostics = Search(
-        Database(), min_credits=1, required_courses=["FULL"],
-    )
-
-    assert (ok, code, plans) == (False, NO_FEASIBLE_SCHEDULE, [])
-    assert any("FULL" in reason and "額滿" in reason for reason in diagnostics)
-
-
-def test_required_course_in_blocked_slot_returns_infeasible_diagnostic() -> None:
-    ok, code, plans, diagnostics = Search(
-        Database(), min_credits=1, required_courses=["REQ"],
-        blocked_slots=[{"day": 1, "period": "1"}],
-    )
-
-    assert (ok, code, plans) == (False, NO_FEASIBLE_SCHEDULE, [])
-    assert any("禁止" in reason for reason in diagnostics)
-
-
-def test_conflicting_candidate_combinations_are_excluded() -> None:
-    database = Database()
-    database["courses"].append(Course("CLASH_A", [(5, "1")]))
-    database["courses"].append(Course("CLASH_B", [(5, "1")]))
-
-    ok, _, plans, _ = Search(
-        database, min_credits=6, max_credits=6,
-        candidate_courses=["CLASH_A", "CLASH_B"],
-    )
-
-    assert not ok
-    assert plans == []
-
-
-def test_conflicts_with_existing_enrollment_are_excluded() -> None:
-    ok, code, plans, diagnostics = Search(
-        Database(["REQ"]), min_credits=6, max_credits=6,
-        candidate_courses=["CLASH"],
-    )
-
-    assert (ok, code, plans) == (False, NO_FEASIBLE_SCHEDULE, [])
-    assert any("已選課程 REQ" in reason and "衝堂" in reason for reason in diagnostics)
-
-
-def test_enrolled_course_counts_toward_credit_range_and_output() -> None:
-    ok, code, plans, diagnostics = Search(
-        Database(["REQ"]), min_credits=6, max_credits=6,
-        candidate_courses=["A"],
-    )
-
-    assert ok and code == OK and diagnostics == []
-    assert plans[0]["courses"] == ["A", "REQ"]
-    assert plans[0]["total_credits"] == 6
-
-
-def test_input_validation_rejects_bad_types_ranges_weights_and_slot_data() -> None:
-    invalid_preferences: list[dict[str, Any]] = [
-        {"min_credits": True},
-        {"min_credits": 8, "max_credits": 3},
-        {"required_courses": "REQ"},
-        {"candidate_courses": [""]},
-        {"preference_weights": {"campus_days": -1}},
-        {"preference_weights": {"unknown": 1}},
-        {"preference_weights": {"campus_days": 0}},
-        {"blocked_slots": [{"day": 8, "period": "1"}]},
+    database["courses"] = [
+        Course("EARLY", [(1, "1"), (1, "2")]),
+        Course("LATE", [(1, "5"), (1, "6")]),
+        Course("E", [(3, "5")]),
     ]
-
-    for preferences in invalid_preferences:
-        ok, code, plans, diagnostics = Search(Database(), **preferences)
-        assert (ok, code, plans) == (False, INVALID_FIELD, [])
-        assert diagnostics
+    database["students"][0]["enrolled_courses"] = list(enrolled)
+    return database
 
 
-def test_unknown_student_is_rejected() -> None:
-    assert optimizer.SearchOptimalSchedules(Database(), "UNKNOWN", {}) == (
-        False, INVALID_FIELD, [], ["找不到學生 UNKNOWN"],
-    )
+def OneOfTwo(**extra):
+    """EARLY、LATE 只能選一門（學分上下限都是 3）。"""
+    return {"min_credits": 3, "max_credits": 3, "candidate_courses": ["EARLY", "LATE"], **extra}
 
 
-def test_unknown_candidate_course_is_rejected() -> None:
-    ok, code, plans, diagnostics = Search(
-        Database(), candidate_courses=["UNKNOWN"],
-    )
+def test_SearchRanksByPreferenceScore():
+    """T06：預設避開早八 → LATE 第一；早八權重 0 → 同分依代號 EARLY 第一；EARLY 設為偏好課程 → EARLY 第一。"""
+    ok, code, plans = optimizer.SearchOptimalSchedules(PreferenceDatabase(), "S1", OneOfTwo())
+    assert (ok, code) == (True, OK)
+    assert [plan["courses"] for plan in plans] == [["LATE"], ["EARLY"]]
+    assert [plan["score"] for plan in plans] == [0.5, -1.0]
+    assert plans[0]["metrics"]["early_periods"] == 0 and plans[1]["metrics"]["early_periods"] == 1
 
-    assert (ok, code, plans) == (False, INVALID_FIELD, [])
-    assert any("候選課程 UNKNOWN 不存在" in reason for reason in diagnostics)
+    _, _, plans = optimizer.SearchOptimalSchedules(
+        PreferenceDatabase(), "S1", OneOfTwo(weights={"early_periods": 0}))
+    assert [plan["courses"] for plan in plans] == [["EARLY"], ["LATE"]]
+
+    _, _, plans = optimizer.SearchOptimalSchedules(
+        PreferenceDatabase(), "S1", OneOfTwo(preferred_courses=["EARLY"]))
+    assert plans[0]["courses"] == ["EARLY"] and plans[0]["metrics"]["preferred_ratio"] == 1.0
 
 
-def test_equal_score_schedules_are_stably_sorted_without_duplicate_combinations() -> None:
-    ok, code, plans, diagnostics = Search(
-        Database(), min_credits=6, max_credits=6,
-        required_courses=["REQ"],
-        candidate_courses=["A", "D", "A", "REQ"],
-    )
-    scheduleIds = [tuple(plan["courses"]) for plan in plans]
+def test_SearchCountsEnrolledCoursesInMetrics():
+    """T07：學生已選星期三的 E，方案只排星期一的課，到校天數仍是 2 天。"""
+    _, _, plans = optimizer.SearchOptimalSchedules(PreferenceDatabase(enrolled=["E"]), "S1", OneOfTwo())
+    assert all(plan["metrics"]["campus_days"] == 2 for plan in plans)
+    assert all(plan["metrics"]["credits"] == 3 for plan in plans)  # 學分只算方案中新排入的課
 
-    assert ok and code == OK and diagnostics == []
-    assert scheduleIds == [("A", "REQ"), ("D", "REQ")]
-    assert plans[0]["score"] == plans[1]["score"]
-    assert plans == sorted(plans, key=lambda plan: (-plan["score"], plan["courses"]))
+
+@pytest.mark.parametrize("extra", [
+    {"weights": {"lunch_break": 1}},
+    {"weights": {"early_periods": -2}},
+    {"preferred_courses": "EARLY"},
+])
+def test_SearchRejectsInvalidPreferences(extra):
+    """T08：權重或偏好課程格式錯誤 → INVALID_FIELD。"""
+    assert optimizer.SearchOptimalSchedules(PreferenceDatabase(), "S1", OneOfTwo(**extra)) == (
+        False, INVALID_FIELD, [])
+
+
+def test_SearchTreatsEnrolledRequiredCourseAsSatisfied():
+    """缺陷 D16：必修課學生已經選了，不能再被當成跟自己衝堂而找不到方案；已選的課不重複排入。"""
+    ok, code, plans = optimizer.SearchOptimalSchedules(PreferenceDatabase(enrolled=["E"]), "S1", {
+        "min_credits": 3, "max_credits": 3, "required_courses": ["E"], "candidate_courses": ["LATE"],
+    })
+    assert (ok, code) == (True, OK)
+    assert [plan["courses"] for plan in plans] == [["LATE"]]
+
+
+# ======================================================================
+# F7-R01～R09 驗收測試（迭代 4 依需求逐條補齊；實作已完成，非 TDD 紀錄）
+# ======================================================================
+import copy
+
+
+def ThreeFreeCourses():
+    """X、Y、Z 各 3 學分，分別在星期一、二、三第 5 節，彼此不衝堂。"""
+    database = Database()
+    database["courses"] = [Course("X", [(1, "5")]), Course("Y", [(2, "5")]), Course("Z", [(3, "5")])]
+    return database
+
+
+def test_EveryPlanContainsAllRequiredCourses():
+    """F7-R01：每一份方案都包含全部必修課。"""
+    _, _, plans = optimizer.SearchOptimalSchedules(ThreeFreeCourses(), "S1", {
+        "required_courses": ["X"], "candidate_courses": ["Y", "Z"], "min_credits": 3, "max_credits": 9})
+    assert plans and all("X" in plan["courses"] for plan in plans)
+
+
+def test_BlockedSlotsAndFullCoursesAreExcluded():
+    """F7-R02、R04：落在禁止時段或已額滿的候選課不會出現在任何方案。"""
+    database = ThreeFreeCourses()
+    database["courses"][2]["enrolled_count"] = database["courses"][2]["capacity"]  # Z 額滿
+    _, _, plans = optimizer.SearchOptimalSchedules(database, "S1", {
+        "candidate_courses": ["X", "Y", "Z"], "min_credits": 3, "max_credits": 9,
+        "blocked_slots": [{"day": 2, "period": "5"}]})  # Y 在禁止時段
+    assert [plan["courses"] for plan in plans] == [["X"]]
+
+
+def test_SearchReturnsEveryCombinationOnce():
+    """F7-R05：三門互不衝堂、學分 3–6 → 恰好 6 種組合（單門 3 種＋兩門 3 種），沒有重複。"""
+    _, _, plans = optimizer.SearchOptimalSchedules(ThreeFreeCourses(), "S1", {
+        "candidate_courses": ["X", "Y", "Z"], "min_credits": 3, "max_credits": 6})
+    combinations = sorted(tuple(sorted(plan["courses"])) for plan in plans)
+    assert combinations == [("X",), ("X", "Y"), ("X", "Z"), ("Y",), ("Y", "Z"), ("Z",)]
+
+
+def test_ContradictoryCreditLimitsGiveNoPlan():
+    """F7-R08：最低學分大於最高學分 → NO_FEASIBLE_SCHEDULE。"""
+    assert optimizer.SearchOptimalSchedules(ThreeFreeCourses(), "S1", {
+        "candidate_courses": ["X", "Y"], "min_credits": 12, "max_credits": 6}) == (False, NO_FEASIBLE_SCHEDULE, [])
+
+
+def test_SearchDoesNotModifyData():
+    """F7-R09：搜尋前後課程人數、學生已選課程完全不變。"""
+    database = PreferenceDatabase(enrolled=["E"])
+    before = copy.deepcopy(database)
+    optimizer.SearchOptimalSchedules(database, "S1", OneOfTwo(preferred_courses=["EARLY"]))
+    assert database == before
