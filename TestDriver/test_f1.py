@@ -4,7 +4,7 @@
   normal      正常案例   10 個   python -m pytest -m normal -v
   boundary    邊界案例   11 個   python -m pytest -m boundary -v
   error       錯誤案例   10 個   python -m pytest -m error -v
-  extra       補充案例（參數化與較細的檢查，不計入上面 30 個）
+  extra       補充案例（參數化與較細的檢查，不計入上面 31 個）
   persistence 存檔與容錯載入（F6 相關，不計入上面 30 個）
   acceptance  F1 驗收條件（資料量）
 
@@ -23,7 +23,7 @@ import pytest
 import CourseDataManager as courseDataManager
 from ConflictChecker import CheckTimeConflict, FindClassroomConflicts
 from Constants import ROOM_CONFLICT
-from StorageManager import StorageManager, LoadDatabase
+from StorageManager import StorageManager, LoadDatabase, SaveDatabase
 from TimeSlotUtils import GetWeekday, LOCAL_TIME_ZONE
 from VenueManager import AddActivity
 
@@ -280,6 +280,23 @@ def test_N09QueryHasSeats(database):
     full = {c["course_id"] for c in courseDataManager.QueryCourses(database, hasSeats=False)}
     assert {"GE101", "PE101"} <= full
     assert "CS101" not in full
+
+
+@pytest.mark.normal
+def test_QueryStudentsCombinesDepartmentAndEnrolledCourse(database):
+    """學生查詢的系級與已選課程條件採 AND，且無符合結果時回傳空清單。"""
+    students = [
+        NewStudent(student_id="S90001", department="測試系", enrolled_courses=["CS101"]),
+        NewStudent(student_id="S90002", department="其他系", enrolled_courses=["CS101"]),
+        NewStudent(student_id="S90003", department="測試系", enrolled_courses=["CS102"]),
+    ]
+    for student in students:
+        assert courseDataManager.AddStudent(database, student) == (True, courseDataManager.OK)
+
+    matches = courseDataManager.QueryStudents(database, department="測試系", courseId="CS101")
+
+    assert [student["student_id"] for student in matches] == ["S90001"]
+    assert courseDataManager.QueryStudents(database, department="不存在") == []
 
 
 @pytest.mark.normal
@@ -747,3 +764,25 @@ def test_PMissingDirectoryGivesEmptyDb(tmp_path):
     """資料夾不存在 → 空資料庫並記錄原因，不當掉。"""
     m = StorageManager(str(tmp_path / "nope"))
     assert m.GetCourses() == [] and len(m.loadErrors) == 1
+
+
+@pytest.mark.persistence
+def test_SaveRejectsUnsafeRecordId(tmp_path):
+    """存檔遇到含路徑跳脫的 ID 回傳 False，不得在資料夾外建立檔案。"""
+    database = {
+        "courses": [{
+            "course_id": "../outside",
+            "title": "不安全資料",
+            "credits": 3,
+            "required": False,
+            "teacher": "T",
+            "classroom_id": "TR-310",
+            "capacity": 10,
+            "time_slots": [{"day": 3, "period": "1"}],
+        }],
+        "students": [],
+        "classrooms": [],
+    }
+
+    assert SaveDatabase(database, str(tmp_path)) is False
+    assert not (tmp_path.parent / "outside.json").exists()

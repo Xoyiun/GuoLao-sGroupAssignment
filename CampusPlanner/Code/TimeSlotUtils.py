@@ -1,6 +1,7 @@
 """Shared helpers for weekday slots and date-based event slots."""
 
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
 from Constants import VALID_DAYS
 
@@ -45,7 +46,10 @@ def SameSlotDay(firstDay, secondDay):
     return GetWeekday(firstDay) == GetWeekday(secondDay)
 
 
-def TimeSlotsOverlap(firstSlots, secondSlots):
+def TimeSlotsOverlap(
+    firstSlots: list[dict[str, Any]],
+    secondSlots: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
     return [
         firstSlot
         for firstSlot in firstSlots

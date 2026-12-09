@@ -52,7 +52,7 @@
 - `ScheduleOptimizer.py`：F7 最佳課表搜尋與評分。
 - `SearchCompare.py`：F8窮舉與回溯演算法效能比較。
 - `CampusPath.py`：F9 校園圖、BFS/Dijkstra 最短路徑。
-- `ScheduleReplanner.py`：F10 取消、調課、衝堂與地點異動的最小重排。
+- `ScheduleReplanner.py`：FA 取消、調課、衝堂與地點異動的最小重排。
 - `Main.py`：CLI、參數解析、選單與錯誤訊息呈現；不得實作跨模組業務規則。
 - `Constants.py`：共用常數、欄位定義、檔名與錯誤代碼。
 - `TimeSlotUtils.py`：星期、日期、時間戳與時段工具。
@@ -91,6 +91,7 @@
 - 直接執行目前可用的完整 pytest：`uv run pytest`。
 - 常用測試 marker 包含 `normal`、`boundary`、`error`、`extra`、`persistence`、`acceptance`、`cli`、`f2`、`f3`、`f4`、`f5`、`f7`、`f8`、`f9`、`f10`。
 - 新增測試時若屬新的功能領域，應在 `TestDriver/conftest.py` 註冊 marker。
+- F10 的測試檔刻意命名為 `TestDriver/test_fA.py`，但 pytest marker 仍是 `f10`。此命名讓依檔名排序的測試輸出中 F10 排在 F9 後面，避免 `test_f10.py` 被排到 F2 前；除非同步調整測試結果排序，否則不要改回 `test_f10.py`。
 - 報告測試結果時提供指令、通過數、失敗數及失敗原因；不可只寫「測試已通過」。
 - Pylance 設定應維持 `typeCheckingMode: strict`；回報型別檢查時應區分既有診斷與本次新增診斷。
 
@@ -116,3 +117,4 @@
 - 撰寫課程、迭代或專案報告時，考量批改助教偏好內容完整、篇幅充足的報告，應盡量詳細說明，避免只列結論或過度精簡。
 - 報告應交代背景與目標、需求與設計、實作方式、重要決策及理由、測試方法與結果、遇到的問題與解決方式，以及限制與後續改進方向。
 - 可用適當的小節、表格、流程或具體例子提升可讀性；內容須切題、可核實且有條理，不以重複或無關文字灌水。
+- !!!不允許更改當週之前的報告!!!繳出後須保持靜態

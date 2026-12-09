@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """把 pytest 測試結果做成單一 HTML 報告，方便給小組員看。
 
-用法（在 test_f1.py 所在的資料夾執行）：
-    python make_report.py                       # 執行 test_f1.py 並產生 report_f1.html
-    python make_report.py test_f2.py            # 換成別的測試檔，輸出 report_f2.html
-    python make_report.py -o 我的報告.html      # 指定輸出檔名
-    python make_report.py --from-xml r.xml      # 不重跑，直接用既有的 junit XML
+用法：
+    python TestDriver/make_report.py
+    python TestDriver/make_report.py test_f2.py
+    python TestDriver/make_report.py -o report.html
+    python TestDriver/make_report.py --from-xml test-results.xml
 
 報告內容：
     - 全部測試的通過數與通過率
-    - 核心 30 個（正常、邊界、錯誤各 10）的進度
+    - 核心測試（正常、邊界、錯誤各至少 10 個測試函式）的進度
     - 每個測試的中文說明（取自測試函式的 docstring）與結果
     - 失敗測試的錯誤訊息（可展開）
 
@@ -29,6 +29,7 @@ import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 # (標記, 顯示名稱, 說明, 目標函式數；None 表示不計入核心)
 CATEGORIES = [
@@ -47,52 +48,74 @@ CATEGORIES = [
     ("f8", "F8 搜尋演算法比較", "窮舉與回溯效能指標測試", None),
     ("f9", "F9 校園路徑規劃", "Dijkstra、BFS 與無路徑測試", None),
     ("f10", "F10 動態重新規劃", "停課替代課程與失敗案例測試", None),
+    ("report", "測試報告產生器", "完整套件彙整、分類與結果解析", None),
 ]
 CORE = [c for c in CATEGORIES if c[3] is not None]
 STATUSLABEL = {"passed": "通過", "failed": "失敗", "skipped": "略過", "notrun": "未執行"}
 STATUSICON = {"passed": "✓", "failed": "✗", "skipped": "–", "notrun": "?"}
+TEST_DIRECTORY = Path(__file__).resolve().parent
 
 
 # ----------------------------------------------------------------------
 # 讀取測試檔的標記與說明（不需要 import 測試檔，也不需要 pytest）
 # ----------------------------------------------------------------------
-def ParseTests(path):
-    with open(path, encoding="utf-8") as f:
-        tree = ast.parse(f.read())
-    moduleMarks = set()
-    for node in tree.body:
-        if isinstance(node, ast.Assign):
-            if any(isinstance(target, ast.Name) and target.id == "pytestmark" for target in node.targets):
-                if isinstance(node.value, ast.Attribute):
-                    target = node.value
-                    if (
-                        isinstance(target.value, ast.Attribute)
-                        and isinstance(target.value.value, ast.Name)
-                        and target.value.value.id == "pytest"
-                        and target.value.attr == "mark"
-                    ):
-                        moduleMarks.add(target.attr)
+def DiscoverTestFiles(directory=TEST_DIRECTORY):
+    return sorted(
+        path.resolve()
+        for path in Path(directory).glob("test_*.py")
+        if path.is_file()
+    )
+
+
+def ParseTests(paths):
     tests = []
-    for node in tree.body:
-        if not (isinstance(node, ast.FunctionDef) and node.name.startswith("test_")):
-            continue
-        marks = []
-        for dec in node.decorator_list:
-            target = dec.func if isinstance(dec, ast.Call) else dec
-            if (
-                isinstance(target, ast.Attribute)
-                and isinstance(target.value, ast.Attribute)
-                and target.value.attr == "mark"
-                and isinstance(target.value.value, ast.Name)
-                and target.value.value.id == "pytest"
-                and target.attr != "parametrize"
-            ):
-                marks.append(target.attr)
-        doc = (ast.get_docstring(node) or "").strip().splitlines()
-        desc = doc[0] if doc else node.name[len("test_"):].replace("_", " ")
-        if moduleMarks:
-            marks = list(dict.fromkeys(marks + sorted(moduleMarks)))
-        tests.append({"name": node.name, "marks": marks, "desc": desc})
+    for path in paths:
+        path = Path(path)
+        with path.open(encoding="utf-8") as f:
+            tree = ast.parse(f.read())
+        moduleMarks = set()
+        for node in tree.body:
+            if not isinstance(node, ast.Assign):
+                continue
+            if not any(isinstance(target, ast.Name) and target.id == "pytestmark" for target in node.targets):
+                continue
+            value = node.value
+            values = value.elts if isinstance(value, (ast.List, ast.Tuple)) else [value]
+            for mark in values:
+                target = mark.func if isinstance(mark, ast.Call) else mark
+                if (
+                    isinstance(target, ast.Attribute)
+                    and isinstance(target.value, ast.Attribute)
+                    and isinstance(target.value.value, ast.Name)
+                    and target.value.value.id == "pytest"
+                    and target.value.attr == "mark"
+                ):
+                    moduleMarks.add(target.attr)
+
+        for node in tree.body:
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or not node.name.startswith("test_"):
+                continue
+            marks = []
+            for decorator in node.decorator_list:
+                target = decorator.func if isinstance(decorator, ast.Call) else decorator
+                if (
+                    isinstance(target, ast.Attribute)
+                    and isinstance(target.value, ast.Attribute)
+                    and isinstance(target.value.value, ast.Name)
+                    and target.value.value.id == "pytest"
+                    and target.value.attr == "mark"
+                    and target.attr != "parametrize"
+                ):
+                    marks.append(target.attr)
+            doc = (ast.get_docstring(node) or "").strip().splitlines()
+            desc = doc[0] if doc else node.name[len("test_"):].replace("_", " ")
+            tests.append({
+                "module": path.stem,
+                "source": path.name,
+                "name": node.name,
+                "marks": list(dict.fromkeys(marks + sorted(moduleMarks))),
+                "desc": desc,
+            })
     return tests
 
 
@@ -101,15 +124,27 @@ def ParseTests(path):
 # ----------------------------------------------------------------------
 def ParseResults(xmlPath):
     root = ET.parse(xmlPath).getroot()
-    suite = root if root.tag == "testsuite" else root.find("testsuite")
+    suites = [root] if root.tag == "testsuite" else list(root.iter("testsuite"))
+    suite = suites[0] if suites else None
     meta = {
         "timestamp": suite.get("timestamp", "") if suite is not None else "",
         "hostname": suite.get("hostname", "") if suite is not None else "",
+        "errors": [],
     }
+    for suite in suites:
+        if int(suite.get("errors", "0")):
+            meta["errors"].append(
+                f"JUnit reports {suite.get('errors')} collection or execution error(s)"
+            )
+        for child in suite.findall("error"):
+            meta["errors"].append(
+                ((child.get("message") or "") + "\n" + (child.text or "")).strip()
+            )
     byFunc = {}
     for tc in root.iter("testcase"):
         full = tc.get("name", "")
         base = full.split("[", 1)[0]
+        module = tc.get("classname", "").rsplit(".", 1)[-1]
         status, message = "passed", ""
         for child in tc:
             if child.tag in ("failure", "error"):
@@ -117,7 +152,7 @@ def ParseResults(xmlPath):
                 message = ((child.get("message") or "") + "\n" + (child.text or "")).strip()
             elif child.tag == "skipped":
                 status = "skipped"
-        byFunc.setdefault(base, []).append(
+        byFunc.setdefault((module, base), []).append(
             {"case": full, "status": status, "time": float(tc.get("time") or 0), "message": message}
         )
     return byFunc, meta
@@ -192,25 +227,32 @@ def Esc(s):
     return html.escape(str(s), quote=True)
 
 
-def BuildHtml(title, tests, byFunc, meta, testFile):
+def BuildHtml(title, tests, byFunc, meta, testFiles, runOutput=""):
     # 分組
     groups = {key: [] for key, *_ in CATEGORIES}
     groups["uncategorized"] = []
     for t in tests:
-        cases = byFunc.get(t["name"], [])
+        cases = byFunc.get((t["module"], t["name"]), [])
         t = dict(t, cases=cases, status=FuncStatus(cases))
         keys = [m for m in t["marks"] if m in groups] or ["uncategorized"]
         for k in keys:
             groups[k].append(t)
 
-    allCases = [c for cases in byFunc.values() for c in cases]
+    allCases = [
+        case
+        for test in tests
+        for case in byFunc.get((test["module"], test["name"]), [])
+    ]
     nCases = len(allCases)
     nPass = sum(1 for c in allCases if c["status"] == "passed")
     nFail = sum(1 for c in allCases if c["status"] == "failed")
     nSkip = sum(1 for c in allCases if c["status"] == "skipped")
     totalTime = sum(c["time"] for c in allCases)
     rate = (nPass / nCases * 100) if nCases else 0
-    ok = nCases > 0 and nFail == 0
+    runError = bool(meta.get("errors")) or (
+        meta.get("pytest_exit_code") not in (None, 0) and nFail == 0
+    )
+    ok = nCases > 0 and nFail == 0 and nSkip == 0 and not runError
 
     out = []
     out.append(f'<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">'
@@ -218,15 +260,27 @@ def BuildHtml(title, tests, byFunc, meta, testFile):
                f'<title>{Esc(title)}</title><style>{CSS}</style></head><body><main>')
     out.append(f"<h1>{Esc(title)}</h1>")
     when = meta.get("timestamp") or datetime.datetime.now().isoformat(timespec="seconds")
-    out.append(f'<p class="sub">測試檔：{Esc(os.path.basename(testFile))} ｜ 執行時間：{Esc(when[:19].replace("T", " "))}'
+    testNames = ", ".join(Path(path).name for path in testFiles)
+    out.append(f'<p class="sub">測試檔：{Esc(testNames)} ｜ 執行時間：{Esc(when[:19].replace("T", " "))}'
                f' ｜ 耗時 {totalTime:.2f} 秒</p>')
 
     if nCases == 0:
-        out.append('<div class="banner bad">✗ 沒有讀到任何測試結果</div>')
+        out.append(
+            '<div class="banner bad">✗ 沒有讀到任何測試案例結果'
+            f'{"；pytest 收集／執行錯誤" if runError else "；測試可能未收集或未執行"}</div>'
+        )
     elif ok:
         out.append(f'<div class="banner ok">✓ 全部通過：{nPass} / {nCases} 個測試案例</div>')
+    elif nFail == 0 and nSkip > 0 and not runError:
+        out.append(f'<div class="banner ok">✓ 已執行案例皆通過：{nPass} 個通過、{nSkip} 個略過</div>')
     else:
-        out.append(f'<div class="banner bad">✗ 有 {nFail} 個測試案例失敗（共 {nCases} 個）</div>')
+        out.append(f'<div class="banner bad">✗ 測試未全數通過：{nFail} 個案例失敗（共 {nCases} 個）'
+                   f'{"；pytest 收集／執行錯誤" if runError else ""}</div>')
+    if meta.get("errors") or (meta.get("pytest_exit_code") not in (None, 0) and runOutput):
+        errorDetails = "\n\n".join(meta.get("errors", []))
+        if runOutput:
+            errorDetails = (errorDetails + "\n\n" + runOutput[-6000:]).strip()
+        out.append(f'<details><summary>查看 pytest 錯誤輸出</summary><pre>{Esc(errorDetails)}</pre></details>')
 
     # 總覽卡片
     out.append('<div class="grid">')
@@ -240,8 +294,8 @@ def BuildHtml(title, tests, byFunc, meta, testFile):
         coreTotal += len(funcs)
         corePass += sum(1 for f in funcs if f["status"] == "passed")
     out.append(f'<div class="card"><div class="label">核心案例（正常＋邊界＋錯誤）</div>'
-               f'<div class="num">{corePass} / {sum(c[3] for c in CORE)}</div>'
-               f'<div class="note">目標：各類 10 個，共 30 個</div></div>')
+               f'<div class="num">{corePass} / {coreTotal}</div>'
+               f'<div class="note">最低目標：各類至少 10 個測試函式</div></div>')
     out.append("</div>")
 
     # 核心三類進度
@@ -251,10 +305,10 @@ def BuildHtml(title, tests, byFunc, meta, testFile):
     for key, name, d, target in CORE:
         funcs = groups[key]
         passed = sum(1 for f in funcs if f["status"] == "passed")
-        pct = min(passed / target * 100, 100)
-        note = f"共 {len(funcs)} 個函式" + ("" if len(funcs) == target else f"（目標 {target}）")
+        pct = passed / len(funcs) * 100 if funcs else 0
+        note = f"通過 {passed} / 共 {len(funcs)} 個函式；最低目標 {target}"
         out.append(f'<div class="card"><div class="label">{Esc(name)}</div>'
-                   f'<div class="num">{passed} / {target}</div>'
+                   f'<div class="num">{passed} / {len(funcs)}</div>'
                    f'<div class="bar"><div class="fill{" bad" if passed < len(funcs) else ""}" style="width:{pct:.0f}%"></div></div>'
                    f'<div class="note">{Esc(note)}</div></div>')
     out.append("</div>")
@@ -286,25 +340,25 @@ def BuildHtml(title, tests, byFunc, meta, testFile):
                 detail = f"<details><summary>查看失敗訊息</summary><pre>{Esc(body)}</pre></details>"
             out.append(
                 f'<tr data-status="{f["status"]}"><td class="id">{Esc(ShortId(f["name"]))}</td>'
-                f'<td>{Esc(f["desc"])}<span class="fname">{Esc(f["name"])}</span>{detail}</td>'
+                f'<td>{Esc(f["desc"])}<span class="fname">{Esc(f["source"])}::{Esc(f["name"])}</span>{detail}</td>'
                 f'<td><span class="badge {f["status"]}">{STATUSICON[f["status"]]} {STATUSLABEL[f["status"]]}</span></td>'
                 f'<td class="num">{counts}</td></tr>'
             )
         out.append("</tbody></table>")
 
-    out.append('<footer>案例數：同一個測試函式以多組參數執行時，會展開成多個案例（例如 6/6 代表 6 組參數全部通過）。'
-               "本報告由 make_report.py 自動產生，重跑即可更新。</footer>")
+    out.append('<footer>參數化測試會展開為多個案例；核心進度以測試函式數計，案例總數則以 pytest 展開後的案例數計。'
+               "F11 是流程性需求，沒有執行期 API，不列為自動化函式測試。本報告由 make_report.py 自動產生。</footer>")
     out.append(f"<script>{JS}</script></main></body></html>")
     return "".join(out)
 
 
 # ----------------------------------------------------------------------
-def RunPytest(testFile, xmlPath):
-    """在測試檔所在資料夾執行 pytest，結果寫成 junit XML。有測試失敗時 pytest 回傳非 0，這是正常的。"""
+def RunPytest(testFiles, xmlPath):
+    """執行指定測試檔並輸出 junit XML。"""
     env = dict(os.environ, PYTHONIOENCODING="utf-8")
     proc = subprocess.run(
-        [sys.executable, "-m", "pytest", os.path.basename(testFile), "--junitxml", xmlPath, "-q"],
-        cwd=os.path.dirname(os.path.abspath(testFile)),
+        [sys.executable, "-m", "pytest", *(str(path) for path in testFiles), "--junitxml", xmlPath, "-q"],
+        cwd=TEST_DIRECTORY,
         capture_output=True, env=env,
     )
     text = proc.stdout.decode("utf-8", errors="replace") + proc.stderr.decode("utf-8", errors="replace")
@@ -313,46 +367,71 @@ def RunPytest(testFile, xmlPath):
     return proc.returncode, text
 
 
-def Main():
+def Main(argv=None):
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description="把 pytest 結果做成單一 HTML 報告")
-    ap.add_argument("testFile", nargs="?", default="test_f1.py", help="測試檔（預設 test_f1.py）")
-    ap.add_argument("-o", "--output", help="輸出的 HTML 檔名（預設 report_<測試檔名>.html）")
+    ap.add_argument("testFile", nargs="?", help="指定單一測試檔；未指定時執行整個 TestDriver 套件")
+    ap.add_argument("-o", "--output", help="輸出的 HTML 檔名")
     ap.add_argument("--from-xml", dest="fromXml", help="直接讀既有的 junit XML，不重新執行測試")
     ap.add_argument("--title", help="報告標題")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
-    testFile = args.testFile
-    if not os.path.exists(testFile):
-        sys.exit(f"找不到測試檔：{testFile}")
-    stem = os.path.splitext(os.path.basename(testFile))[0]
-    output = args.output or f"report_{stem.replace('test_', '')}.html"
-    title = args.title or f"{stem.replace('test_', '').upper()} 測試報告"
+    if args.testFile:
+        testFile = Path(args.testFile)
+        if not testFile.is_absolute() and not testFile.is_file():
+            testFile = TEST_DIRECTORY / testFile
+        if not testFile.is_file():
+            ap.error(f"找不到測試檔：{args.testFile}")
+        testFiles = [testFile.resolve()]
+    else:
+        testFiles = DiscoverTestFiles()
+    if not testFiles:
+        ap.error(f"找不到測試檔：{TEST_DIRECTORY}")
+
+    isSuite = args.testFile is None
+    stem = "all" if isSuite else testFiles[0].stem.removeprefix("test_")
+    output = args.output or f"report_{stem}.html"
+    title = args.title or ("全功能測試報告" if isSuite else f"{stem.upper()} 測試報告")
 
     tmpXml = None
+    runOutput = ""
+    exitCode = None
     if args.fromXml:
         xmlPath = args.fromXml
     else:
         fd, tmpXml = tempfile.mkstemp(suffix=".xml")
         os.close(fd)
         xmlPath = tmpXml
-        code, text = RunPytest(testFile, xmlPath)
+        exitCode, runOutput = RunPytest(testFiles, xmlPath)
     try:
         byFunc, meta = ParseResults(xmlPath)
     finally:
         if tmpXml and os.path.exists(tmpXml):
             os.remove(tmpXml)
 
-    tests = ParseTests(testFile)
-    page = BuildHtml(title, tests, byFunc, meta, testFile)
+    meta["pytest_exit_code"] = exitCode
+
+    tests = ParseTests(testFiles)
+    testKeys = {(test["module"], test["name"]) for test in tests}
+    unmatchedResults = set(byFunc) - testKeys
+    if unmatchedResults:
+        meta["errors"].append(
+            f"JUnit contains results for {len(unmatchedResults)} test function(s) "
+            "that do not match the selected source files"
+        )
+    page = BuildHtml(title, tests, byFunc, meta, testFiles, runOutput)
     with open(output, "w", encoding="utf-8") as f:
         f.write(page)
 
-    cases = [c for v in byFunc.values() for c in v]
+    cases = [
+        case
+        for test in tests
+        for case in byFunc.get((test["module"], test["name"]), [])
+    ]
     failed = sum(1 for c in cases if c["status"] == "failed")
-    print(f"已產生 {output}：{len(cases)} 個案例，失敗 {failed} 個")
-    sys.exit(1 if failed else 0)
+    print(f"已產生 {output}：{len(cases)} 個案例，失敗 {failed} 個，測試檔 {len(testFiles)} 個")
+    sys.exit(1 if not cases or failed or exitCode not in (None, 0) or meta["errors"] else 0)
 
 
 if __name__ == "__main__":

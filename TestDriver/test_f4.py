@@ -12,6 +12,7 @@ import pytest
 
 import VenueManager as venueManager
 from Constants import (
+    ACTIVITY_NOT_FOUND,
     CAPACITY_EXCEEDS_ROOM,
     CLASSROOM_NOT_FOUND,
     DUPLICATE_ID,
@@ -229,6 +230,18 @@ def test_TimeRangeToSlotsUsesOverlappingPeriods():
     assert venueManager.TimeRangeToSlots(timestamp, "12:00", "13:00")[1] == INVALID_TIME_SLOTS
 
 
+@pytest.mark.parametrize(
+    ("startTime", "endTime"),
+    [("bad", "14:00"), ("14:00", "13:00"), ("07:00", "07:30"), ("12:00", "13:00")],
+)
+def test_TimeRangeToSlotsRejectsInvalidOrUnscheduledTimes(startTime, endTime):
+    timestamp = int(datetime.datetime(2026, 10, 6, tzinfo=LOCAL_TIME_ZONE).timestamp())
+
+    assert venueManager.TimeRangeToSlots(timestamp, startTime, endTime) == (
+        False, INVALID_TIME_SLOTS, [],
+    )
+
+
 def test_UpdateAndCancelActivityAreAtomicAndReleaseRoom():
     database = Database()
     assert venueManager.AddActivity(database, Activity()) == (True, OK)
@@ -241,6 +254,32 @@ def test_UpdateAndCancelActivityAreAtomicAndReleaseRoom():
     assert database["students"][0]["enrolled_courses"] == []
 
 
+def test_FailedActivityUpdateIsAtomicAndMissingCancelHasContractShape():
+    database = Database([Course("CS1", "R-A", [(2, "5")])])
+    assert venueManager.AddActivity(database, Activity(classroom_id="R-B")) == (True, OK)
+    before = copy.deepcopy(database)
+
+    assert venueManager.UpdateActivity(database, "ACT-NEW", {"classroom_id": "R-A"}) == (
+        False, ROOM_CONFLICT,
+    )
+    assert database == before
+    assert venueManager.CancelActivity(database, "MISSING") == (
+        False, ACTIVITY_NOT_FOUND, [],
+    )
+
+
+@pytest.mark.parametrize("capacity", ["20", None, True])
+def test_UpdateActivityRejectsMalformedCapacityWithoutMutation(capacity):
+    database = Database()
+    assert venueManager.AddActivity(database, Activity()) == (True, OK)
+    before = copy.deepcopy(database)
+
+    assert venueManager.UpdateActivity(database, "ACT-NEW", {"capacity": capacity}) == (
+        False, INVALID_CAPACITY,
+    )
+    assert database == before
+
+
 def test_QueryActivitiesFiltersByTypeDateAndSeats():
     timestamp = int(datetime.datetime(2026, 10, 6, tzinfo=LOCAL_TIME_ZONE).timestamp())
     database = Database([{
@@ -250,10 +289,16 @@ def test_QueryActivitiesFiltersByTypeDateAndSeats():
         "course_type": "event", "activity_type": "講座",
         "required_equipment": ["projector"],
     }])
-    assert venueManager.QueryActivities(database, activityType="講座", date=timestamp, hasSeats=False)[0]["course_id"] == "ACT-X"
+    assert venueManager.QueryActivities(
+        database, activityId="ACT-X", activityType="講座", date=timestamp, hasSeats=False
+    )[0]["course_id"] == "ACT-X"
     assert venueManager.QueryActivities(database, activityType="講座", hasSeats=True) == []
+    assert venueManager.QueryActivities(database, activityId="MISSING") == []
 
 
 def test_ExplainUnavailableReportsCapacityAndEquipment():
     reasons = venueManager.ExplainUnavailable(Database(), [{"day": 2, "period": "5"}], 100, ["computer"])
-    assert any(reason["reason"] == "INSUFFICIENT_CAPACITY" for reason in reasons)
+    assert reasons == [
+        {"reason": "INSUFFICIENT_CAPACITY", "required_capacity": 100, "candidates": []},
+        {"reason": "MISSING_EQUIPMENT", "equipment": ["computer"], "candidates": []},
+    ]

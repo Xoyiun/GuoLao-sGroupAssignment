@@ -43,16 +43,16 @@
   2. 系統將所有發現之衝突點**依星期及節次排序**。
   3. 系統輸出「選課失敗」訊息，並一次性列出所有衝突點（如：衝堂課程、衝突活動與學分超修）。
      ```text
-    學生:S001
-    欲加選:CS102 Python程式設計
-    選課結果:失敗
-    衝突1:星期二第3、4節
-    已選課程:MA101 微積分
-    衝突2:星期四第5節
-    已參加活動:程式設計讀書會
-    目前學分:18
-    加選後學分:21
-    學分上限:24
+    學生：S001
+    欲加選：CS102 Python程式設計
+    選課結果：失敗
+    衝突 1：星期二第 3、4 節
+    已選課程：MA101 微積分
+    衝突 2：星期四第 5 節
+    已參加活動：程式設計讀書會
+    目前學分：18
+    加選後學分：21
+    學分上限：24
     
 ### 3. 後置條件 (Post-conditions)
 * 選課失敗時維持原狀；選課成功時正確更新選課紀錄。
@@ -161,3 +161,25 @@
 
 ### 3. 後置條件 (Post-conditions)
 * 產出量化排序之最佳課表組合。
+
+---
+
+## 子功能可驗收輸出格式
+
+以下格式供規格、分工及測試共用；模組 API 輸出為資料，不得以 CLI 文字代替。完整欄位與錯誤代碼見[需求規格書的子功能回傳格式](./需求規格書.md#子功能回傳格式實作與-testdriver-驗收契約)。
+
+| 對應功能 | 對使用者顯示／模組輸出格式 |
+| --- | --- |
+| **F1 新增課程** | CLI 成功：`[成功] 課程 [NEW101] 測試課程 新增成功。`；失敗：`[錯誤] 新增失敗：課程代號 CS101 已重複存在。` |
+| **F2 加選** | CLI 依序顯示 `學生：{student_id} {name}`、`欲加選：{course_id} {title}`、`選課結果：成功／失敗`、每項 `衝突 {n}：{摘要}` 與補充說明，最後顯示目前學分、加選後學分及學分上限；成功的模組回傳為 `(True, OK, [])`，失敗為 `(False, code, conflicts)`。 |
+| **F3 課表／空堂** | 課表每列為 `星期{1-7} | {12 個節次格} | 上課 {n} 節`，接續顯示總學分、佔用節數、空堂數、整週空白節數及課程／活動圖例；空堂逐筆顯示 `星期{中文星期} 第{開始節}節到第{結束節}節為空堂。`。模組矩陣為 7×12，空格為 `None`。 |
+| **F4 活動與教室** | 目前為模組 API，沒有 CLI 顯示格式：可用教室 `(ok, code, rooms)`；新增／修改 `(ok, code)`；取消 `(ok, code, dropped_student_ids)`；查詢回傳活動字典清單。活動日期時段 `day` 是台北時區午夜 Unix 時間戳。 |
+| **F5 篩選與可行性** | CLI 依序顯示學生、`檢查結果：可行／不可行`、所有 `原因 {n}：...`、不衝堂時最高可選學分、候選課程清單及有排除項目時的排除清單。模組 report 固定包含 `candidates`、`excluded`、`reachable_credits`、`problems`。 |
+| **F6 載入與存檔** | 載入回傳 `(database, errors)`，錯誤為字串清單；存檔回傳 `True`／`False`。資料檔按 ID 存於 `Courses/{course_id}.json`、`Students/{student_id}.json`。 |
+| **F7 最佳課表** | 模組回傳 `(ok, code, plans, diagnostics)`；每個方案含課程代號清單、總學分、總分及四個偏好指標明細；依總分遞減、同分依課程代號清單字典序排序。目前沒有 CLI 輸出介面。 |
+| **F8 演算法比較** | 模組回傳 `(ok, code, metrics)`；`metrics` 含 `brute_force`、`backtracking` 的 `time_seconds`、`nodes_searched`，以及 `winner`。目前沒有 CLI 輸出介面。 |
+| **F9 路徑規劃** | 成功回傳 `(True, OK, {path, total_distance, estimated_minutes})`；失敗時 payload 為 `{}` 並使用 `INVALID_LOCATION` 或 `NO_PATH_FOUND`。目前沒有 CLI 輸出介面。 |
+| **F10 動態重排** | 成功回傳 `(True, OK, {student_id, removed_course, replacement_courses, net_credits_diff})`；替代課程最多 3 門；無解回傳 `(False, REPLAN_FAILED, {})`。目前沒有 CLI 輸出介面。 |
+| **F11 AI 協作** | 以 Review、重構及測試驗證紀錄交付；沒有執行期函式或模組回傳值。 |
+
+TestDriver 對照：F1／F6 為 `TestDriver/test_f1.py`，F2 為 `test_f2.py`，F3 為 `test_f3.py`，F4 為 `test_f4.py`，F5 為 `test_f5.py`，F7–F10 分別為 `test_f7.py`、`test_f8.py`、`test_f9.py`、`test_fA.py`（F10 marker 仍為 `f10`，檔名用於維持測試輸出排序）；CLI 輸出由 `test_main.py` 驗收。根目錄 `TestDriver.py` 的 pytest 參數轉交行為由 `test_driver.py` 驗收。
