@@ -1,0 +1,127 @@
+From dd335e5020394e8da6cdb8b6c5bf5daba4d2fca9 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Sat, 12 Dec 2026 23:18:21 +0800
+Subject: [PATCH 1/3] =?UTF-8?q?F8=20Red=EF=BC=9A=E5=8A=A0=E5=85=A5?=
+ =?UTF-8?q?=E5=A5=87=E6=95=B8=E8=88=87=E5=81=B6=E6=95=B8=E7=AD=86=E8=80=97?=
+ =?UTF-8?q?=E6=99=82=E4=B8=AD=E4=BD=8D=E6=95=B8=E6=A1=88=E4=BE=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ TestDriver/test_f8.py | 25 +++++++++++++++++++++++++
+ 1 file changed, 25 insertions(+)
+
+diff --git a/TestDriver/test_f8.py b/TestDriver/test_f8.py
+index cc75d4b..e6ca903 100644
+--- a/TestDriver/test_f8.py
++++ b/TestDriver/test_f8.py
+@@ -209,3 +209,28 @@ def test_RunExperimentSummarizesRepeatedRuns():
+     assert row["backtracking"]["solutions"] == row["brute_force"]["solutions"]
+     assert row["consistent"] is True
+     assert row["brute_force"]["median_seconds"] >= 0 and row["backtracking"]["median_seconds"] >= 0
++
++
++@pytest.mark.parametrize(
++    "times, expected",
++    [([3.0, 1.0], (2.0, 4.0)), ([3.0, 1.0, 8.0], (3.0, 6.0))],
++    ids=["even", "odd"],
++)
++def test_RunExperimentUsesStatisticalMedian(
++    monkeypatch: pytest.MonkeyPatch, times: list[float], expected: tuple[float, float]
++) -> None:
++    """F8-S11：各演算法分別取中位數，偶數筆須平均中央兩值。"""
++    reports = iter(
++        {
++            "candidate_count": 8,
++            "consistent": True,
++            "brute_force": {"seconds": seconds, "nodes": 256, "solutions": 80, "completed": True},
++            "backtracking": {"seconds": seconds * 2, "nodes": 279, "solutions": 80, "completed": True},
++        }
++        for seconds in times
++    )
++    monkeypatch.setattr(searchCompare, "CompareAlgorithms", lambda *_arguments: (True, OK, next(reports)))
++
++    row = searchCompare.RunExperiment(LoadExperiment(8), repeats=len(times))
++
++    assert (row["brute_force"]["median_seconds"], row["backtracking"]["median_seconds"]) == expected
+
+From 229de0e3cceb12ea76a994717ca8a77d41afca03 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Sat, 12 Dec 2026 23:18:31 +0800
+Subject: [PATCH 2/3] =?UTF-8?q?F8=20Green=EF=BC=9A=E5=81=B6=E6=95=B8?=
+ =?UTF-8?q?=E7=AD=86=E6=B8=AC=E9=87=8F=E5=B9=B3=E5=9D=87=E4=B8=AD=E9=96=93?=
+ =?UTF-8?q?=E5=85=A9=E5=80=BC?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ CampusPlanner/Code/SearchCompare.py | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/CampusPlanner/Code/SearchCompare.py b/CampusPlanner/Code/SearchCompare.py
+index 4b31d10..929a3b2 100644
+--- a/CampusPlanner/Code/SearchCompare.py
++++ b/CampusPlanner/Code/SearchCompare.py
+@@ -149,12 +149,14 @@ def RunExperiment(dataset, repeats=5, timeLimit=None):
+     }
+     for name in ("brute_force", "backtracking"):
+         times = sorted(report[name]["seconds"] for report in reports)
++        middle = len(times) // 2
++        medianSeconds = times[middle] if len(times) % 2 else (times[middle - 1] + times[middle]) / 2
+         last = reports[-1][name]
+         row[name] = {
+             "nodes": last["nodes"],
+             "solutions": last["solutions"],
+             "completed": last["completed"],
+-            "median_seconds": times[len(times) // 2],
++            "median_seconds": medianSeconds,
+         }
+     return row
+ 
+
+From 07ec96812c89765cb17560f20cb15198f805163f Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Sat, 12 Dec 2026 23:18:41 +0800
+Subject: [PATCH 3/3] =?UTF-8?q?F8=20Refactor=EF=BC=9A=E4=BD=BF=E7=94=A8?=
+ =?UTF-8?q?=E6=A8=99=E6=BA=96=E5=87=BD=E5=BC=8F=E5=BA=AB=E7=B5=B1=E8=A8=88?=
+ =?UTF-8?q?=E4=B8=AD=E4=BD=8D=E6=95=B8?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ CampusPlanner/Code/SearchCompare.py | 7 +++----
+ 1 file changed, 3 insertions(+), 4 deletions(-)
+
+diff --git a/CampusPlanner/Code/SearchCompare.py b/CampusPlanner/Code/SearchCompare.py
+index 929a3b2..adc0ee0 100644
+--- a/CampusPlanner/Code/SearchCompare.py
++++ b/CampusPlanner/Code/SearchCompare.py
+@@ -11,6 +11,7 @@
+ - 回傳值一律為狀態與錯誤代碼 (ok, code, ...)，不回傳介面顯示文字。
+ """
+ 
++from statistics import median
+ import time
+ 
+ from Constants import OK
+@@ -148,15 +149,13 @@ def RunExperiment(dataset, repeats=5, timeLimit=None):
+         "consistent": None if None in verdicts else all(verdicts),
+     }
+     for name in ("brute_force", "backtracking"):
+-        times = sorted(report[name]["seconds"] for report in reports)
+-        middle = len(times) // 2
+-        medianSeconds = times[middle] if len(times) % 2 else (times[middle - 1] + times[middle]) / 2
++        times = [report[name]["seconds"] for report in reports]
+         last = reports[-1][name]
+         row[name] = {
+             "nodes": last["nodes"],
+             "solutions": last["solutions"],
+             "completed": last["completed"],
+-            "median_seconds": medianSeconds,
++            "median_seconds": median(times),
+         }
+     return row
+ 
