@@ -397,3 +397,33 @@ def test_OptimizeScheduleRejectsBadWeights(dataDir):
 def test_OptimizeScheduleUnknownStudent(dataDir):
     out = RunSession(dataDir, ["18", "NOPE", "0"])
     assert "[錯誤] 搜尋失敗：找不到學生 NOPE。" in out
+
+
+# ======================================================================
+# F8 搜尋演算法比較 CLI（選單 19）
+# ======================================================================
+def CompareInputs(required="", candidates="ENG101,CS203,CS201", minCredits="3", maxCredits="3", blocked="", limit="5"):
+    return ["19", "S10901", required, candidates, minCredits, maxCredits, blocked, limit, "0"]
+
+
+def test_CompareSearchAlgorithmsConsistent(dataDir):
+    out = RunSession(dataDir, CompareInputs())
+    assert "[查詢] 候選課程數：3（單一演算法時間上限 5 秒）" in out
+    assert "窮舉法：完成｜節點 8｜" in out and "可行解 2" in out
+    assert "回溯法：完成｜" in out and "可行解 2" in out
+    assert "結果一致性：是（可行解集合完全相同）" in out
+
+
+def test_CompareSearchAlgorithmsRejectsNegativeTimeLimit(dataDir):
+    out = RunSession(dataDir, CompareInputs(limit="-1"))
+    assert "[錯誤] 比較失敗：時間上限須為 0 以上的數字。" in out
+
+
+def test_CompareSearchAlgorithmsRejectsBadBlockedSlots(dataDir):
+    out = RunSession(dataDir, ["19", "S10901", "", "ENG101,CS203,CS201", "3", "3", "badformat", "0"])
+    assert "[錯誤] 比較失敗：不可上課時段格式如 1-1,1-2。" in out
+
+
+def test_CompareSearchAlgorithmsUnknownStudent(dataDir):
+    out = RunSession(dataDir, ["19", "NOPE", "0"])
+    assert "[錯誤] 比較失敗：找不到學生 NOPE。" in out
