@@ -163,3 +163,12 @@ def test_SearchDoesNotModifyData():
     before = copy.deepcopy(database)
     optimizer.SearchOptimalSchedules(database, "S1", OneOfTwo(preferred_courses=["EARLY"]))
     assert database == before
+
+
+def test_DuplicateRequiredCoursesAreDeduplicated():
+    """必修清單若重複填寫同一門課，BuildSearchProblem 只保留一次，避免被當成兩門必修課檢查。"""
+    ok, code, problem = optimizer.BuildSearchProblem(ThreeFreeCourses(), "S1", {
+        "required_courses": ["X", "X"], "candidate_courses": ["Y", "Z"], "min_credits": 3, "max_credits": 9})
+    assert (ok, code) == (True, OK)
+    assert [course["course_id"] for course in problem["required"]] == ["X"]
+    assert [course["course_id"] for course in problem["candidates"]] == ["Y", "Z"]
