@@ -55,6 +55,7 @@ from Constants import (
 import CourseDataManager as courseDataManager
 import CourseFilter as courseFilter
 import ScheduleOptimizer as scheduleOptimizer
+import SearchCompare as searchCompare
 import Timetable as timetableModule
 
 # 用 __file__ 算路徑，從哪個資料夾執行都找得到 UserData
@@ -765,6 +766,60 @@ def OptimizeScheduleFlow(manager, ask, show):
         show("  " + FormatPlanMetrics(plan["metrics"]))
 
 
+
+
+def CompareSearchAlgorithmsFlow(manager, ask, show):
+    """F8：輸入與 F7 相同的搜尋條件與時間上限，比較窮舉法與回溯法的節點數、耗時與一致性。"""
+    studentId = AskIdentifier(ask, "學號：")
+    student = manager.FindStudent(studentId)
+    if student is None:
+        show(f"[錯誤] 比較失敗：找不到學生 {studentId}。")
+        return
+    preferences = {
+        "required_courses": ParseList(AskText(ask, "必修課程代號（逗號分隔，Enter 表示沒有）：").upper()),
+        "candidate_courses": ParseList(AskText(ask, "候選選修課程代號（逗號分隔）：").upper()),
+    }
+    minText = AskText(ask, "最低學分（Enter 預設 9）：")
+    preferences["min_credits"] = ParseInt(minText) if minText else 9
+    maxText = AskText(ask, f"最高學分（Enter 為學分上限 {student['max_credits']}）：")
+    preferences["max_credits"] = ParseInt(maxText) if maxText else student["max_credits"]
+    blockedText = AskText(ask, "不可上課時段（星期-節次，例如 1-1,1-2，Enter 表示沒有）：")
+    blocked = ParseTimeSlots(blockedText) if blockedText else []
+    if isinstance(blocked, str):
+        show("[錯誤] 比較失敗：不可上課時段格式如 1-1,1-2。")
+        return
+    preferences["blocked_slots"] = blocked
+
+    limitText = AskText(ask, "單一演算法時間上限（秒，Enter 預設 10）：")
+    if limitText:
+        try:
+            timeLimit = float(limitText)
+            if timeLimit < 0:
+                raise ValueError
+        except ValueError:
+            show("[錯誤] 比較失敗：時間上限須為 0 以上的數字。")
+            return
+    else:
+        timeLimit = 10.0
+
+    database = {"courses": manager.QueryCourses(), "students": manager.QueryStudents()}
+    ok, code, report = searchCompare.CompareAlgorithms(database, studentId, preferences, timeLimit=timeLimit)
+    if not ok:
+        show("[錯誤] 比較失敗：學分須為 0 以上的整數，且所有必修課程代號須存在。")
+        return
+
+    stateLabel = {True: "完成", False: "未完成（逾時）"}
+    consistentLabel = {True: "是（可行解集合完全相同）", False: "否", None: "無法判定（有演算法未完成）"}
+    show(f"[查詢] 候選課程數：{report['candidate_count']}（單一演算法時間上限 {timeLimit:g} 秒）")
+    for key, label in (("brute_force", "窮舉法"), ("backtracking", "回溯法")):
+        item = report[key]
+        show(
+            f"  {label}：{stateLabel[item['completed']]}｜節點 {item['nodes']:,}｜"
+            f"時間 {item['seconds']:.4f} 秒｜可行解 {item['solutions']:,}"
+        )
+    show(f"  結果一致性：{consistentLabel[report['consistent']]}")
+
+
 # ======================================================================
 # 四、選單與啟動 (Menu & Main Loop)
 # ======================================================================
@@ -787,6 +842,7 @@ MENU = (
     ("16", "退選課程／取消報名", DropCourseFlow),
     ("17", "篩選課程並檢查可行性", FilterCoursesFlow),
     ("18", "最佳課表搜尋", OptimizeScheduleFlow),
+    ("19", "搜尋演算法比較（窮舉／回溯）", CompareSearchAlgorithmsFlow),
 )
 
 

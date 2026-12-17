@@ -139,6 +139,7 @@ def BuildSearchProblem(database: dict, studentId: str, preferences: dict) -> tup
     if not ValidateWeights(weights) or not IsNonNegativeInteger(minCredits) or not IsNonNegativeInteger(maxCredits):
         return False, INVALID_FIELD, {}
 
+    required = list(dict.fromkeys(required))
     requiredCourses = [courseDataManager.FindCourse(database, courseId) for courseId in required]
     if any(course is None for course in requiredCourses):
         return False, INVALID_FIELD, {}
