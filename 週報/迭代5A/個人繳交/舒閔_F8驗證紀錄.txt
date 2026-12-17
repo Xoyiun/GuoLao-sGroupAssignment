@@ -1,0 +1,130 @@
+第十一週 F8 個人驗證附件｜張舒閔（成員 F）｜Iteration 5A
+執行日：2026-12-12（臺北）｜Python 3.14.8｜pytest 9.1.1｜Darwin arm64
+遠端基準：a1370a372ee9d48e7dd537e96e84e6e6b18ad198
+本附件記錄 Codex 在本機執行的補充驗證。
+
+=== Requirement 與 Test ===
+F8-S11｜RunExperiment 的耗時中位數
+
+F8 以相同資料重複比較兩法，報表宣告每種演算法按自己的執行時間取中位數。
+本次驗收補充：奇數筆取排序後中央值，偶數筆取排序後中央兩值的算術平均。
+在測試中固定 CompareAlgorithms 回傳值，保留 RunExperiment 的彙整路徑，避免真實時計影響結果。
+
+=== 基準全套：python TestDriver.py -q ===
+........................................................................ [ 24%]
+........................................................................ [ 49%]
+........................................................................ [ 74%]
+........................................................................ [ 98%]
+...                                                                      [100%]
+291 passed in 1.91s
+
+=== Red dd335e5：python TestDriver.py -q TestDriver/test_f8.py -k UsesStatisticalMedian ===
+F.                                                                       [100%]
+=================================== FAILURES ===================================
+________________ test_RunExperimentUsesStatisticalMedian[even] _________________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x1071ccd60>
+times = [3.0, 1.0], expected = (2.0, 4.0)
+
+    @pytest.mark.parametrize(
+        "times, expected",
+        [([3.0, 1.0], (2.0, 4.0)), ([3.0, 1.0, 8.0], (3.0, 6.0))],
+        ids=["even", "odd"],
+    )
+    def test_RunExperimentUsesStatisticalMedian(
+        monkeypatch: pytest.MonkeyPatch, times: list[float], expected: tuple[float, float]
+    ) -> None:
+        """F8-S11：各演算法分別取中位數，偶數筆須平均中央兩值。"""
+        reports = iter(
+            {
+                "candidate_count": 8,
+                "consistent": True,
+                "brute_force": {"seconds": seconds, "nodes": 256, "solutions": 80, "completed": True},
+                "backtracking": {"seconds": seconds * 2, "nodes": 279, "solutions": 80, "completed": True},
+            }
+            for seconds in times
+        )
+        monkeypatch.setattr(searchCompare, "CompareAlgorithms", lambda *_arguments: (True, OK, next(reports)))
+    
+        row = searchCompare.RunExperiment(LoadExperiment(8), repeats=len(times))
+    
+>       assert (row["brute_force"]["median_seconds"], row["backtracking"]["median_seconds"]) == expected
+E       assert (3.0, 6.0) == (2.0, 4.0)
+E         
+E         At index 0 diff: 3.0 != 2.0
+E         Use -v to get more diff
+
+TestDriver/test_f8.py:236: AssertionError
+=========================== short test summary info ============================
+FAILED TestDriver/test_f8.py::test_RunExperimentUsesStatisticalMedian[even]
+1 failed, 1 passed, 16 deselected in 0.04s
+
+=== Green 229de0e：重跑相同的兩個測試 ===
+..                                                                       [100%]
+2 passed, 16 deselected in 0.01s
+
+=== Refactor 07ec968：python TestDriver.py -q TestDriver/test_f8.py ===
+..................                                                       [100%]
+18 passed in 0.22s
+
+=== 回歸測試：python TestDriver.py -q ===
+........................................................................ [ 24%]
+........................................................................ [ 49%]
+........................................................................ [ 73%]
+........................................................................ [ 98%]
+.....                                                                    [100%]
+293 passed in 1.81s
+
+=== 原始基準效能：python TestDriver/run_f8_experiment.py 5 10 ===
+# 執行時間：2026-12-12 23:17；Python 3.14.8；Darwin arm64；重複 5 次取中位數；時間上限 10.0 秒
+
+| 候選數 | 窮舉節點 | 窮舉時間（秒） | 窮舉狀態 | 回溯節點 | 回溯時間（秒） | 回溯狀態 | 可行解（窮舉／回溯） | 一致 |
+| ---: | ---: | ---: | :--- | ---: | ---: | :--- | ---: | :--- |
+| 8 | 256 | 0.0012 | 完成 | 279 | 0.0012 | 完成 | 80／80 | 是 |
+| 12 | 4,096 | 0.0123 | 完成 | 1,936 | 0.0098 | 完成 | 626／626 | 是 |
+| 16 | 65,536 | 0.1101 | 完成 | 7,464 | 0.0323 | 完成 | 1,933／1,933 | 是 |
+| 20 | 1,048,576 | 1.5747 | 完成 | 24,089 | 0.1049 | 完成 | 5,718／5,718 | 是 |
+
+=== 原始基準逾時實驗：python TestDriver/run_f8_experiment.py 3 0.05 ===
+# 執行時間：2026-12-12 23:17；Python 3.14.8；Darwin arm64；重複 3 次取中位數；時間上限 0.05 秒
+
+| 候選數 | 窮舉節點 | 窮舉時間（秒） | 窮舉狀態 | 回溯節點 | 回溯時間（秒） | 回溯狀態 | 可行解（窮舉／回溯） | 一致 |
+| ---: | ---: | ---: | :--- | ---: | ---: | :--- | ---: | :--- |
+| 8 | 256 | 0.0012 | 完成 | 279 | 0.0012 | 完成 | 80／80 | 是 |
+| 12 | 4,096 | 0.0125 | 完成 | 1,936 | 0.0100 | 完成 | 626／626 | 是 |
+| 16 | 25,684 | 0.0504 | 未完成（逾時） | 7,464 | 0.0324 | 完成 | 1,371／1,933 | 無法判定 |
+| 20 | 23,944 | 0.0504 | 未完成（逾時） | 10,681 | 0.0501 | 未完成（逾時） | 1,370／2,958 | 無法判定 |
+
+各表的 20 門資料只跑一次，這是團隊實驗腳本的既有設定。
+部分解、節點數與完成狀態取最後一次執行。
+
+=== 原始基準 F7／F8 共用條件審查 ===
+required=['C01']; BuildSearchProblem=True/OK; problem.required=['C01']; F7=True/OK, plans=1; F8=True/OK, brute=1, backtracking=1, consistent=True
+required=['C01', 'C01']; BuildSearchProblem=True/OK; problem.required=['C01', 'C01']; F7=False/NO_FEASIBLE_SCHEDULE, plans=0; F8=True/OK, brute=0, backtracking=0, consistent=True
+
+重現程式（在專案根目錄執行；先將本段 Python 存為 review.py，再執行 PYTHONPATH=CampusPlanner/Code python review.py）：
+
+import json
+from pathlib import Path
+
+import ScheduleOptimizer as optimizer
+import SearchCompare as compare
+
+data = json.loads(Path("TestDriver/TestInput/F8/candidates_08.json").read_text())
+db = data["database"]
+student_id = data["student_id"]
+course_id = data["preferences"]["candidate_courses"][0]
+preferences = {"required_courses": [course_id], "min_credits": 0, "max_credits": 6}
+
+for required in ([course_id], [course_id, course_id]):
+    inputs = dict(preferences, required_courses=required)
+    ok, code, problem = optimizer.BuildSearchProblem(db, student_id, inputs)
+    f7_ok, f7_code, f7_plans = optimizer.SearchOptimalSchedules(db, student_id, inputs)
+    f8_ok, f8_code, report = compare.CompareAlgorithms(db, student_id, inputs)
+    print(
+        f"required={required}; BuildSearchProblem={ok}/{code}; "
+        f"problem.required={[course['course_id'] for course in problem['required']]}; "
+        f"F7={f7_ok}/{f7_code}, plans={len(f7_plans)}; "
+        f"F8={f8_ok}/{f8_code}, brute={report['brute_force']['solutions']}, "
+        f"backtracking={report['backtracking']['solutions']}, consistent={report['consistent']}"
+    )
